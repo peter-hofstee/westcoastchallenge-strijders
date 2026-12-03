@@ -18,7 +18,7 @@ class Position(TypedDict):
 def number(value: object, minimum: float, maximum: float) -> float:
     if isinstance(value, bool) or not isinstance(value, (float, int)):
         raise ValueError("Expected a numeric location field.")
-    if not math.isfinite(value) or not minimum <= value <= maximum:
+    if not minimum <= value <= maximum or not math.isfinite(value):
         raise ValueError("Location field outside its allowed range.")
     return float(value)
 

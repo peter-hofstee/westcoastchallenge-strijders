@@ -1836,8 +1836,7 @@ globalThis.WccShell = (() => {
     checkForUpdate();
     setInterval(checkForUpdate, 5 * 60 * 1000);
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkForUpdate(); });
-    currentApp = id;
-    document.documentElement.dataset.wccApp = id;
+    setCurrentApp(id);
     menu = document.getElementById(menuId);
     const toggle = document.getElementById(toggleId);
     toggle.hidden = false;
@@ -2534,7 +2533,7 @@ globalThis.WccShell = (() => {
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="wcc-audience" content="deelnemer">
 <meta name="wcc-location-url" content="https://peterhofstee.duckdns.org/api/wcc/location">
-<meta name="wcc-version" content="d401f7fa333b">
+<meta name="wcc-version" content="fe4db180b4ff">
 </head>
 <body>
   <div id="startup-screen" role="region" aria-label="West Coast Challenge">
@@ -2551,8 +2550,8 @@ globalThis.WccShell = (() => {
       <dialog id="wcc-about" class="wcc-about" aria-labelledby="wcc-about-title">
         <div class="dialog-header"><h2 id="wcc-about-title">Over deze app</h2><form method="dialog"><button>Sluiten</button></form></div>
         <p>Deze app is bedacht door Peter &amp; Lennart, zelf deelnemers aan de West Coast Challenge. We wilden onderweg snel weten waar het strand lastig wordt, waar we kunnen wisselen en waar we elkaar terugvinden.</p>
-        <p>Voorbereiden helpt vooraf met knelpunten, hoogwater en opgangen. Onderweg toont tijdens de race de volgende wissel en opgang. Supporters zien waar het team ongeveer is.</p>
-        <p>Alles werkt offline en zonder account. Dit is geen officiële WCC-app: controleer opgangen en regels altijd ter plaatse.</p>
+        <p>Voorbereiden helpt vooraf met knelpunten, hoogwater en opgangen. Onderweg toont tijdens de race de volgende wissel en opgang. Supporters zien de laatst gedeelde teamlocatie en een afzonderlijke schatting.</p>
+        <p>De ingebouwde route en voorbereidingen werken offline. Actuele locaties delen en ontvangen vereist internet. Dit is geen officiële WCC-app: controleer opgangen en regels altijd ter plaatse.</p>
         <div class="wcc-about-actions">
           <a href="https://www.westcoastchallenge.nl/" target="_blank" rel="noopener noreferrer">WCC-website →</a>
           <a href="https://www.samenvoorknrm.nl/fundraisers/onverantwoord-fanatiek" target="_blank" rel="noopener noreferrer">Doneer aan ons team →</a>
