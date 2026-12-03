@@ -1,0 +1,46 @@
+"""Validate the one shared team position without Home Assistant dependencies."""
+
+import math
+import re
+from typing import TypedDict
+
+
+class Position(TypedDict):
+    id: str
+    latitude: float
+    longitude: float
+    accuracy: float
+    at: int
+    course: str
+    speed: float
+
+
+def number(value: object, minimum: float, maximum: float) -> float:
+    if isinstance(value, bool) or not isinstance(value, (float, int)):
+        raise ValueError("Expected a numeric location field.")
+    if not math.isfinite(value) or not minimum <= value <= maximum:
+        raise ValueError("Location field outside its allowed range.")
+    return float(value)
+
+
+def validate_position(data: object) -> Position:
+    if not isinstance(data, dict):
+        raise ValueError("Expected a location object.")
+    identifier = data.get("id")
+    at = data.get("at")
+    course = data.get("course")
+    if not isinstance(identifier, str) or not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", identifier):
+        raise ValueError("Invalid update identifier.")
+    if isinstance(at, bool) or not isinstance(at, int) or at <= 0:
+        raise ValueError("Invalid GPS timestamp.")
+    if course not in ("hele", "halve"):
+        raise ValueError("Invalid course.")
+    return Position(
+        id=identifier,
+        latitude=number(data.get("latitude"), -90, 90),
+        longitude=number(data.get("longitude"), -180, 180),
+        accuracy=number(data.get("accuracy"), 0, 10000),
+        at=at,
+        course=course,
+        speed=number(data.get("speed"), 1, 30),
+    )

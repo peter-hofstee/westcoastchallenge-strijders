@@ -1,0 +1,4 @@
+# Add to configuration.yaml: wcc_location: !include wcc-location.yaml
+# Copy this file to /config/wcc-location.yaml and set an independently generated
+# WCC key (32-128 URL-safe characters), not a Home Assistant access token.
+write_token: REPLACE_WITH_A_SEPARATE_RANDOM_WCC_WRITE_KEY
