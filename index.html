@@ -2955,7 +2955,7 @@ globalThis.WccShell = (() => {
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="wcc-audience" content="deelnemer">
 <meta name="wcc-location-url" content="https://peterhofstee.duckdns.org/api/wcc/location">
-<meta name="wcc-version" content="8ed6a84a4fa5">
+<meta name="wcc-version" content="bb455af05e7d">
 </head>
 <body>
   <div id="startup-screen" role="region" aria-label="West Coast Challenge">
@@ -4133,6 +4133,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         $("participant-title").textContent = "Jouw plek";
         $("position-summary").textContent = "Routepunt wordt geladen";
         $("position-progress").textContent = "";
+        $("dark-key").replaceChildren();
         $("nearest-place").textContent = "";
         $("next-switch").textContent = ""; $("current-leg").textContent = "";
         return;
@@ -4190,6 +4191,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
       $("next-beach-section").textContent = "";
       if (positionMeters === null || !schedule) {
         $("beach-signal").className = "beach-unknown";
+        $("beach-signal").setAttribute("aria-label", "Geen strandindicatie");
         $("beach-caption").textContent = "Geen strandindicatie";
         $("upcoming-caption").textContent = "Geen gegevens";
         $("upcoming-caption").title = "Positie of planning niet beschikbaar.";
@@ -4550,7 +4552,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
       if (WccShell.accessLocked()) return;
       if (positionSource !== "GPS") {
         positionMeters = null; positionMoment = null; positionSource = "GPS";
-        renderPosition(raceSchedule());
+        const schedule = raceSchedule();
+        renderPosition(schedule);
+        renderOverview(schedule);
         $("position-summary").textContent = "GPS-positie bepalen...";
       }
       const fallback = reason => {
