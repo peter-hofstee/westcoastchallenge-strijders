@@ -1208,6 +1208,7 @@ body.wcc-splash .role-toggle, body.wcc-splash .start-choices, body.wcc-splash .w
 .wcc-about-open { position: fixed; top: max(8px, env(safe-area-inset-top)); right: 8px; z-index: 2; display: grid; place-items: center; width: 44px; height: 44px; padding: 10px; border: 0; background: transparent; color: var(--cp-header-fg); opacity: .75; cursor: pointer; }
 .wcc-about-open svg { width: 24px; height: 24px; }
 .wcc-about-open:hover, .wcc-about-open:focus-visible { opacity: 1; }
+header .wcc-about-open { position: static; flex: 0 0 44px; }
 .wcc-about { text-align: left; }
 .wcc-about p { margin: 8px 0 0; font-size: 14px; line-height: 1.5; }
 .wcc-about-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
@@ -1818,7 +1819,7 @@ globalThis.WccShell = (() => {
     });
     const nav = document.createElement("nav"); nav.className = "wcc-nav"; nav.setAttribute("aria-label", "Onderdelen");
     for (const [key, app] of Object.entries(apps)) {
-      if (audience() && (key === "supporter") !== (audience() === "supporter")) continue;
+      if (audience() && (key === "supporter") !== (audience() === "supporter") || audience() === "supporter") continue;
       const button = document.createElement("button"); button.type = "button"; button.textContent = app.name;
       if (key === id) button.setAttribute("aria-current", "page");
       button.onclick = () => choose(key); nav.append(button);
@@ -1839,6 +1840,11 @@ globalThis.WccShell = (() => {
     initSpeedHome();
     if (audience() !== "supporter") initSpeedMenu(nav);
     initAbout();
+    if (audience() === "supporter") {
+      // Supporters skip the start screen, so the info button and dialog move into the page itself.
+      toggle.before(document.getElementById("wcc-about-open"));
+      document.body.append(document.getElementById("wcc-about"));
+    }
     initBackdropClose();
     const homeButton = document.createElement("button"); homeButton.type = "button"; homeButton.className = "wcc-home-button";
     homeButton.setAttribute("aria-label", "Home"); homeButton.title = "Home";
@@ -1905,7 +1911,11 @@ globalThis.WccShell = (() => {
         button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="10" r="3"/><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 0 1 14 0Z"/></svg>';
       }
     }
-    if (opened) { write(roleKey, currentRole()); if (showSplash) splash(); else visible(false); }
+    if (opened) {
+      write(roleKey, currentRole());
+      if (showSplash) splash(); else visible(false);
+      if (audience() === "supporter") setTimeout(introduceAbout, showSplash ? 2300 : 600);
+    }
     else { home(); introduceAbout(); }
   }
   const writerKey = "wcc-location-writer-v1", nameKey = "wcc-location-name-v1";
@@ -2562,7 +2572,7 @@ globalThis.WccShell = (() => {
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="wcc-audience" content="deelnemer">
 <meta name="wcc-location-url" content="https://peterhofstee.duckdns.org/api/wcc/location">
-<meta name="wcc-version" content="72d73827bab5">
+<meta name="wcc-version" content="093b4073f20e">
 </head>
 <body>
   <div id="startup-screen" role="region" aria-label="West Coast Challenge">
