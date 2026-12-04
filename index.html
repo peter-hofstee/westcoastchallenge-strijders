@@ -1482,7 +1482,7 @@ globalThis.WccShell = (() => {
     const url = new URL(location.href);
     url.searchParams.delete("wcc-open");
     url.searchParams.delete("wcc-time");
-    if (simMinutes !== null && simMinutes >= simFirst()) url.searchParams.set("wcc-time", clockText(simMinutes));
+    if (simMinutes !== null && simMinutes >= simFirst()) url.searchParams.set("wcc-time", trailClock(simMinutes));
     location.assign(url.href);
   }
   function renderCourse() {
@@ -1613,7 +1613,7 @@ globalThis.WccShell = (() => {
       const url = new URL(destination(id, read(layerKey, ["kaart", "luchtfoto"]) || "kaart", location.href, role));
       url.searchParams.set("wcc-speed", String(teamSpeed(10)));
       url.searchParams.set("wcc-course", course().id);
-      if (simMinutes !== null) url.searchParams.set("wcc-time", clockText(simMinutes));
+      if (simMinutes !== null) url.searchParams.set("wcc-time", trailClock(simMinutes));
       if (section) url.searchParams.set("wcc-section", section);
       location.assign(url.href);
     }
@@ -1673,7 +1673,9 @@ globalThis.WccShell = (() => {
     } catch (error) { report("GPS-aanvraag mislukt: " + error.message); }
   }
   function setSharePosition(route, point, instant) {
+    const first = !sharePosition;
     sharePosition = { route, point, instant };
+    if (first) autoPublish();
   }
   function sharedLocationMood(meters, total, speed) {
     const progress = meters / total, remaining = total - meters, minimum = course().speedMin;
@@ -1983,6 +1985,71 @@ globalThis.WccShell = (() => {
     }
     else { home(); introduceAbout(); }
     handleInvite();
+    startAutoPublish();
+  }
+  // Strijders: zolang het scherm open is wordt de positie automatisch doorgegeven (bij openen en daarna elke 5 minuten).
+  let lastAuto = 0, autoStarted = false;
+  function autoPublish() {
+    if (document.visibilityState !== "visible" || Date.now() - lastAuto < 60000) return;
+    if (!locationEndpoint() || !localStorage.getItem(writerKey) || !writerName()) return;
+    if (Date.now() < raceDayStart && !sharePosition) return;
+    lastAuto = Date.now();
+    publishLocation({ auto: true }).catch(error => console.warn("Automatisch positie doorgeven mislukt: " + error.message));
+  }
+  function startAutoPublish() {
+    const role = audience();
+    if (autoStarted || !role || role === "supporter") return;
+    autoStarted = true;
+    document.addEventListener("visibilitychange", autoPublish);
+    setInterval(autoPublish, 5 * 60 * 1000);
+    setTimeout(autoPublish, 1500);
+  }
+  const ownTrailKey = "wcc-own-trail-v1";
+  let timelineArgs = null, timelineLayer = null;
+  function ownTrail() {
+    try { const list = JSON.parse(localStorage.getItem(ownTrailKey) || "[]"); return Array.isArray(list) ? list : []; } catch { return []; }
+  }
+  function recordOwnPosition(position) {
+    const list = ownTrail().filter(entry => entry[0] !== position.at);
+    list.push([position.at, position.latitude, position.longitude]);
+    localStorage.setItem(ownTrailKey, JSON.stringify(list.sort((a, b) => a[0] - b[0]).slice(-400)));
+    drawTimeline();
+  }
+  const trailTime = ms => new Intl.DateTimeFormat("nl-NL", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Amsterdam" }).format(new Date(ms));
+  function timelineDot(point, label, future) {
+    return L.circleMarker(point, { radius: future ? 4 : 3, color: "#fff", weight: 1, fillColor: future ? "#ef6c00" : "#1565c0", fillOpacity: .9 })
+      .bindTooltip(label, { permanent: true, direction: "right", className: "wcc-position-label" });
+  }
+  // Terug: laatste 15 min per 5 min, daarvoor per half uur. Vooruit: per half uur tot de finish.
+  function drawTimeline(layer, route, meters, instant, speedKmh) {
+    if (layer) {
+      timelineLayer = L.layerGroup();
+      layer.addLayer(timelineLayer);
+      timelineArgs = { route, meters, instant, speedKmh };
+    }
+    if (!timelineLayer || !timelineArgs) return;
+    timelineLayer.clearLayers();
+    const planner = globalThis.RoutePlanner, args = timelineArgs, nowMs = Date.now();
+    const trail = ownTrail();
+    const steps = [5, 10, 15];
+    for (let minutes = 30; minutes <= 24 * 60; minutes += 30) steps.push(minutes);
+    const used = new Set();
+    for (const minutes of steps) {
+      const target = nowMs - minutes * 60000, tolerance = (minutes <= 15 ? 2.5 : 10) * 60000;
+      let best = null;
+      for (const entry of trail) {
+        const gap = Math.abs(entry[0] * 1000 - target);
+        if (gap <= tolerance && (!best || gap < best.gap)) best = { entry, gap };
+      }
+      if (!best || used.has(best.entry[0])) continue;
+      used.add(best.entry[0]);
+      timelineDot([best.entry[1], best.entry[2]], "−" + minutes + " min · " + trailTime(best.entry[0] * 1000), false).addTo(timelineLayer);
+    }
+    if (!(args.speedKmh > 0) || !planner?.pointAt) return;
+    const speed = args.speedKmh * 1000 / 3600, remaining = args.route.total - args.meters;
+    for (let seconds = 1800; speed * seconds < remaining; seconds += 1800) {
+      timelineDot(planner.pointAt(args.route, args.meters + speed * seconds), "~" + trailTime(args.instant.getTime() + seconds * 1000), true).addTo(timelineLayer);
+    }
   }
   const writerKey = "wcc-location-writer-v1", nameKey = "wcc-location-name-v1";
   const namePattern = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,19}$/;
@@ -2128,18 +2195,18 @@ globalThis.WccShell = (() => {
     setInterval(refresh, 30000);
     return { refresh, layer };
   }
-  async function publishLocation() {
+  async function publishLocation({ auto = false } = {}) {
     if (audience() === "supporter") throw new Error("Supporters kunnen geen teampositie bijwerken.");
     if (publishing) return;
     const key = localStorage.getItem(writerKey), name = writerName();
-    if (!key || !name) { setupWriter(); return; }
+    if (!key || !name) { if (!auto) setupWriter(); return; }
     // Voor wedstrijddag publiceert de knop de gesimuleerde positie van de kaart.
     const simulated = Date.now() < raceDayStart && sharePosition ? sharePosition.point : null;
     if (!simulated && !navigator.geolocation) throw new Error("GPS-locatie is niet beschikbaar in deze browser.");
     const buttons = [...document.querySelectorAll("[data-wcc-share-location]")];
     publishing = true;
     buttons.forEach(button => { button.disabled = true; });
-    notify(simulated ? "Gesimuleerde positie versturen..." : "GPS-positie bepalen en versturen...");
+    if (!auto) notify(simulated ? "Gesimuleerde positie versturen..." : "GPS-positie bepalen en versturen...");
     try {
       const position = simulated ? { coords: { latitude: simulated[0], longitude: simulated[1], accuracy: 0 }, timestamp: Date.now() } : await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve,
         error => reject(new Error("GPS niet beschikbaar: " + error.message)),
@@ -2159,7 +2226,8 @@ globalThis.WccShell = (() => {
       }
       const saved = validateLiveLocation(await response.json());
       if (saved.id !== data.id) throw new Error("De server heeft deze positie niet bevestigd. Probeer opnieuw.");
-      notify("Positie van " + name + " opgeslagen om " + new Intl.DateTimeFormat("nl-NL", { hour: "2-digit", minute: "2-digit" }).format(new Date(saved.at * 1000)) + ". Supporters zien deze automatisch.");
+      recordOwnPosition(saved);
+      if (!auto) notify("Positie van " + name + " opgeslagen om " + new Intl.DateTimeFormat("nl-NL", { hour: "2-digit", minute: "2-digit" }).format(new Date(saved.at * 1000)) + ". Supporters zien deze automatisch.");
     } finally {
       publishing = false;
       buttons.forEach(button => { button.disabled = false; });
@@ -2373,7 +2441,7 @@ globalThis.WccShell = (() => {
     if (document.readyState === "complete") start();
     else addEventListener("load", start, { once: true });
   }
-  function clockText(minutes) {
+  function trailClock(minutes) {
     return String(Math.floor(minutes / 60)).padStart(2, "0") + ":" + String(minutes % 60).padStart(2, "0");
   }
   function parseClock(text) {
@@ -2439,7 +2507,7 @@ globalThis.WccShell = (() => {
       icon.hidden = !sun || fraction < 0;
       if (icon.hidden) continue;
       icon.style.setProperty("--wcc-sun-at", String(Math.min(1, fraction)));
-      const text = label + " ~" + clockText(sun[key]);
+      const text = label + " ~" + trailClock(sun[key]);
       icon.title = text; icon.setAttribute("aria-label", text);
     }
     renderCutoffs(start, total, speed);
@@ -2454,13 +2522,13 @@ globalThis.WccShell = (() => {
       const arrival = amsterdamMinutes(start) + km / speed * 60, missed = arrival > limit;
       icon.style.setProperty("--wcc-cutoff-at", String((limit - simFirst()) / (simLast - simFirst())));
       icon.classList.toggle("wcc-cutoff-missed", missed);
-      const text = "Tijdslimiet " + cutoff.name + " " + clockText(limit) + " · km " +
-        km.toLocaleString("nl-NL", { maximumFractionDigits: 1 }) + " · wij ~" + clockText(Math.round(arrival)) + (missed ? " · te laat" : "");
+      const text = "Tijdslimiet " + cutoff.name + " " + trailClock(limit) + " · km " +
+        km.toLocaleString("nl-NL", { maximumFractionDigits: 1 }) + " · wij ~" + trailClock(Math.round(arrival)) + (missed ? " · te laat" : "");
       icon.title = text; icon.setAttribute("aria-label", text);
     }
     const startIcon = document.getElementById("wcc-home-start");
     if (startIcon) {
-      const text = "Start " + clockText(amsterdamMinutes(start)) + " · " + current.place;
+      const text = "Start " + trailClock(amsterdamMinutes(start)) + " · " + current.place;
       startIcon.title = text; startIcon.setAttribute("aria-label", text);
     }
     layoutTrackIcons();
@@ -2483,7 +2551,7 @@ globalThis.WccShell = (() => {
     section.hidden = Date.now() >= raceDayStart;
     const current = amsterdamMinutes(new Date()), value = simMinutes ?? current;
     input.value = String(Math.min(simLast, Math.max(simFirst(), value)));
-    const text = "Simuleer " + clockText(value) + (simMinutes === null ? " · nu" : "");
+    const text = "Simuleer " + trailClock(value) + (simMinutes === null ? " · nu" : "");
     input.setAttribute("aria-valuetext", text);
     document.getElementById("wcc-home-time-value").textContent = text;
     document.getElementById("wcc-home-time-now").hidden = simMinutes === null;
@@ -2492,7 +2560,7 @@ globalThis.WccShell = (() => {
   function setSimMinutes(minutes) {
     simMinutes = minutes;
     renderSimTime();
-    document.dispatchEvent(new CustomEvent("wcc-time-change", { detail: { time: minutes === null ? null : clockText(minutes) } }));
+    document.dispatchEvent(new CustomEvent("wcc-time-change", { detail: { time: minutes === null ? null : trailClock(minutes) } }));
   }
   function observationsKey() {
     return "wcc-route-observations-v1" + (course().id === "halve" ? "-halve" : "");
@@ -2540,7 +2608,7 @@ globalThis.WccShell = (() => {
     input.min = String(simFirst()); input.max = String(simLast); input.step = "5";
     input.addEventListener("input", () => {
       simMinutes = Number(input.value);
-      document.getElementById("wcc-home-time-value").textContent = "Simuleer " + clockText(simMinutes);
+      document.getElementById("wcc-home-time-value").textContent = "Simuleer " + trailClock(simMinutes);
       reset.hidden = false;
       renderSimPlace(simMinutes);
     });
@@ -2674,7 +2742,7 @@ globalThis.WccShell = (() => {
     icon.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"></path></svg>';
     return icon;
   }
-  return { init, home, now, course, courseStart, courseRoute, courseName, audience, locationEndpoint, readLiveLocation, validateLiveLocation, publishLocation, personMarker, showOtherPositions, writerName, setCurrentApp, openSection, takeRequestedSection, sharedLocationUrl, parseSharedLocation, setSharePosition, addMapLayers, addZoneBoundary, focusRoutePosition, teamSpeed, setTeamSpeed, speedText, updateTeamPlan, destination, positionMarker, arrivalText, routeUrl, darkIcon, knrmPosts, knrmIcon, knrmMarker };
+  return { init, home, now, course, courseStart, courseRoute, courseName, audience, locationEndpoint, readLiveLocation, validateLiveLocation, publishLocation, drawTimeline, personMarker, showOtherPositions, writerName, setCurrentApp, openSection, takeRequestedSection, sharedLocationUrl, parseSharedLocation, setSharePosition, addMapLayers, addZoneBoundary, focusRoutePosition, teamSpeed, setTeamSpeed, speedText, updateTeamPlan, destination, positionMarker, arrivalText, routeUrl, darkIcon, knrmPosts, knrmIcon, knrmMarker };
 })();
 </script>
 <link rel="manifest" href="manifest.webmanifest">
@@ -2682,7 +2750,7 @@ globalThis.WccShell = (() => {
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="wcc-audience" content="deelnemer">
 <meta name="wcc-location-url" content="https://peterhofstee.duckdns.org/api/wcc/location">
-<meta name="wcc-version" content="bcb676decf8b">
+<meta name="wcc-version" content="221b30151ca9">
 </head>
 <body>
   <div id="startup-screen" role="region" aria-label="West Coast Challenge">
@@ -3871,6 +3939,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
       $("position-summary").textContent = (positionSource === "GPS" ? "GPS · " : positionSource === "simulatie" ?
         "Simulatie " + formatClock(positionMoment) + " · " :
         positionMoment ? "Geschat om " + formatClock(positionMoment) + " · " : "Geschatte positie · ") + "route-km " + km(state.meters);
+      WccShell.drawTimeline(positionLayer, route, state.meters, positionMoment || WccShell.now(), schedule?.speed);
       if (schedule) {
         WccShell.updateTeamPlan(route.total, schedule.start, schedule.speed);
         const arrival = element("span", " · " + WccShell.arrivalText(passageTime(route.total, schedule), schedule.start), "finish-estimate");
