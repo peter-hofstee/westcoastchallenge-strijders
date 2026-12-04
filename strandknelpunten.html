@@ -1307,7 +1307,14 @@ html[data-wcc-app="wisselplanner"] #menu-panel .settings input { max-width: 100%
 .wcc-emergency span { display: flex; flex-wrap: wrap; gap: 6px; }
 .wcc-emergency a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; background: var(--cp-danger, #c62828); color: #fff; font-weight: 700; text-decoration: none; }
 .wcc-emergency small { font-size: 12px; }
-#menu-dialog .wcc-donate { display: inline-flex; align-items: center; margin: 2px 0 4px; color: var(--cp-accent-hover); font-weight: 600; }
+#menu-dialog .wcc-donate { display: flex; align-items: center; justify-content: center; margin: 10px 0 6px; min-height: 48px; padding: 10px 14px; background: var(--cp-accent, #ef6c00); color: #fff; font-weight: 800; font-size: 15px; text-decoration: none; letter-spacing: .02em; }
+#menu-dialog .wcc-donate:hover, #menu-dialog .wcc-donate:focus-visible { filter: brightness(1.12); }
+.wcc-cta { background: #2e7d32; border-color: #66bb6a; color: #fff; font-weight: 800; }
+#menu-dialog .wcc-supporter-identity { flex-direction: column; align-items: stretch; }
+#menu-dialog .wcc-supporter-identity .wcc-cta { min-height: 48px; font-size: 15px; }
+#wcc-supporter-invite { position: fixed; left: 8px; right: 8px; bottom: max(8px, env(safe-area-inset-bottom)); z-index: 5; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px; background: #1b2830; color: #fff; border: 2px solid #66bb6a; box-shadow: 0 4px 18px rgba(0, 0, 0, .5); font-weight: 600; }
+#wcc-supporter-invite span { flex: 1 1 100%; }
+#wcc-supporter-invite button { flex: 1 1 0; min-height: 44px; }
 .startup-emergency a { font-weight: 700; }
 html[data-wcc-app="wisselplanner"] #menu-panel { display: grid; gap: 0; }
 html[data-wcc-app="wisselplanner"] #menu-panel .menu-sections { gap: 0; }
@@ -1566,169 +1573,13 @@ globalThis.WccShell = (() => {
       location.assign(url.href);
     }
   }
-  const publishedBase = "https://peter-hofstee.github.io/west-coast-challenge/";
-  const shortSupporterUrl = "https://is.gd/wcc26";
-  // The short GPS link implies the supporter view; older wcc-gps links remain supported.
-  function sharedLocationUrl(position, at, courseId, base = location.href) {
-    const { latitude, longitude, accuracy } = position;
-    if (!Number.isFinite(latitude) || Math.abs(latitude) > 90 || !Number.isFinite(longitude) || Math.abs(longitude) > 180 ||
-      !Number.isFinite(accuracy) || accuracy < 0 || !Number.isFinite(at)) throw new Error("Ongeldige GPS-positie.");
-    const root = /^https?:$/.test(new URL(base).protocol) ? base : publishedBase;
-    const url = new URL("supporter.html", root);
-    const params = "g=" + [Number(latitude.toFixed(5)), Number(longitude.toFixed(5)), Math.round(accuracy), Math.floor(at / 1000)].join(",") +
-      (courseId === "halve" ? "&wcc-course=halve" : "");
-    // Fragments survive the redirect without sending coordinates to the shortener.
-    if (url.href === publishedBase + "supporter.html") return shortSupporterUrl + "#" + params;
-    url.search = "?" + params;
-    return url.href;
-  }
-  function parseSharedLocation(value) {
-    const parts = String(value).split(",");
-    const [latitude, longitude, accuracy, seconds] = parts.map(part => part.trim() === "" ? NaN : Number(part));
-    if (parts.length !== 4 || !Number.isFinite(latitude) || Math.abs(latitude) > 90 || !Number.isFinite(longitude) || Math.abs(longitude) > 180 ||
-      !Number.isFinite(accuracy) || accuracy < 0 || !Number.isInteger(seconds) || seconds <= 0) throw new Error("De gedeelde locatie in de link is ongeldig.");
-    return { point: [latitude, longitude], accuracy, at: new Date(seconds * 1000) };
-  }
   function shareLocation() {
-    if (locationEndpoint()) {
-      publishLocation().catch(error => report("Positie niet bijgewerkt: " + error.message));
-      return;
-    }
-    if (Date.now() < raceDayStart) {
-      try {
-        const planner = globalThis.RoutePlanner;
-        const shown = currentApp === "wisselplanner" && !document.body.classList.contains("wcc-home-open") ? sharePosition : null;
-        const route = shown?.route ?? courseRoute(planner.prepare(JSON.parse(document.getElementById("embedded-route").textContent)));
-        const start = teamPlan?.start ?? new Date(startTime());
-        const instant = shown?.instant ?? planner.initialPositionTime(start, now()).instant;
-        const point = shown?.point ?? planner.pointAt(route, planner.metersAtTime(route, start, instant, teamSpeed(10)));
-        const coords = { latitude: point[0], longitude: point[1], accuracy: 0 };
-        location.assign("https://api.whatsapp.com/send?text=" + encodeURIComponent(sharedLocationMessage(coords, instant.getTime(), route)));
-      } catch (error) { report("Locatie delen mislukt: " + error.message); }
-      return;
-    }
-    if (!navigator.geolocation) { report("GPS-locatie is niet beschikbaar in deze browser."); return; }
-    notify("Locatie bepalen…");
-    try {
-      navigator.geolocation.getCurrentPosition(({ coords }) => {
-        try {
-          location.assign("https://api.whatsapp.com/send?text=" + encodeURIComponent(sharedLocationMessage(coords, Date.now())));
-        } catch (error) { report("Locatie delen mislukt: " + error.message); }
-      }, error => {
-        const reasons = { 1: "Toestemming voor locatie is geweigerd.", 2: "De GPS-positie is niet beschikbaar.", 3: "De GPS-aanvraag duurde te lang." };
-        report("Locatie ophalen mislukt: " + (reasons[error.code] || error.message || "onbekende fout."));
-      }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
-    } catch (error) { report("GPS-aanvraag mislukt: " + error.message); }
+    if (locationEndpoint()) publishLocation().catch(error => report("Positie niet bijgewerkt: " + error.message));
   }
   function setSharePosition(route, point, instant) {
     const first = !sharePosition;
     sharePosition = { route, point, instant };
     if (first) autoPublish();
-  }
-  function sharedLocationMood(meters, total, speed) {
-    const progress = meters / total, remaining = total - meters, minimum = course().speedMin;
-    let lines;
-    if (remaining <= 5000) {
-      lines = [
-        "De finish ruikt dichtbij. Wij ruiken inmiddels naar een waarschuwing.",
-        "Den Helder, zet de stoelen klaar. Opstaan is een probleem voor morgen.",
-        "Nog even doorbijten. Daarna laten we zelfs de afstandsbediening bezorgen.",
-        "Bijna klaar met deze vrijwillige demonstratie van slechte beslissingen.",
-        "De finish lonkt. Voor het eerst vandaag iemand die ons graag ziet aankomen.",
-        "Bijna binnen. Een staande ovatie waarderen we, maar wij blijven zitten."
-      ];
-    } else if (progress >= .75) {
-      lines = [
-        "Het schiet al op! Alleen onze benen hebben dat bericht nog niet gelezen.",
-        "Het laatste kwart. We hebben om korting gevraagd. Geen reactie.",
-        "De finish lonkt. Onze benen hebben inmiddels een eigen vakbond opgericht.",
-        "Al een heel eind! Dit leek in de groepsapp echt een gezellig uitje.",
-        "Nog even en we mogen weer normaal doen. Voor zover dat ooit lukte.",
-        "Het einde komt in zicht. Ons verstand waren we bij de inschrijving al kwijt."
-      ];
-    } else if (progress < .2) {
-      lines = [
-        "We zijn onderweg! Het leek op de kaart korter. Had iemand kunnen inzoomen?",
-        "De benen zijn nog fris. Die weten blijkbaar nog niet waar we heen gaan.",
-        "Een hele kust afleggen. Vrijwillig. En we hebben er nog voor betaald ook.",
-        "Vroeg op, zand in de schoenen. De brochure had een andere sfeer.",
-        "Op naar Den Helder! Een rondje om de kerk was blijkbaar te verstandig.",
-        "We zijn begonnen. De optie om ons ziek te melden is helaas verlopen."
-      ];
-    } else if (speed < minimum + 1) {
-      lines = [
-        "Geen recordtempo. We geven de finish gewoon tijd om zich voor te bereiden.",
-        "We sparen energie. Voor welke gelegenheid precies, is nog niet duidelijk.",
-        "De slakken zwaaien vriendelijk als ze ons inhalen. Sportief volkje.",
-        "Ons tempo heet tegenwoordig mindful voortbewegen. Klinkt duurder.",
-        "We lopen niet langzaam. We rekken het plezier. Zeiden we met droge ogen.",
-        "De bezemwagen vroeg net of we een beetje wilden opschieten. Ongeduldig ding."
-      ];
-    } else if (speed >= minimum + 3) {
-      lines = [
-        "De vaart zit erin! Kennelijk hebben we ergens koffie geroken.",
-        "We gaan als een speer. Dit gaan we straks ongetwijfeld ontkennen.",
-        "Lekker op tempo! Onze benen hebben de kleine lettertjes nog niet gelezen.",
-        "Het gaat verdacht soepel. We vertrouwen het voor geen meter.",
-        "We vliegen over het strand. Goedkoper dan Schiphol, minder beenruimte.",
-        "Tempo zat! Verstand wat minder, maar dat stond ook niet op de paklijst."
-      ];
-    } else if (progress >= .5) {
-      lines = [
-        "De helft zit erop! Helaas is de andere helft precies even lang. Slecht geregeld.",
-        "Over de helft. We hadden toch echt een pauze en een wissel van benen besteld.",
-        "De tweede helft is begonnen. Waar is de kleedkamer met de sinaasappels?",
-        "Meer achter ons dan voor ons. Eindelijk statistiek waar we iets aan hebben.",
-        "Halverwege vonden we het nog steeds een goed idee. Sarcasme werkt prima tegen de wind.",
-        "Over de helft! Vanaf nu tellen we af. Rekenen leidt af van het zelfmedelijden."
-      ];
-    } else {
-      lines = [
-        "De kust is lang. Wie dit traject heeft ontworpen, had duidelijk een auto.",
-        "Zand genoeg. Nu nog iemand met koffie en een geloofwaardig excuus om te stoppen.",
-        "Lekker uitwaaien, zeiden ze. De definitie van lekker is hier nogal rekbaar.",
-        "We betalen hiervoor, trouwens. Gewoon met echt geld. Laat dat even bezinken.",
-        "Kilometer voor kilometer. De taxi telt niet mee, hebben we extra nagevraagd.",
-        "Onze schoenen bevatten inmiddels genoeg strand om zelf entree te heffen."
-      ];
-    }
-    const key = "wcc-share-variant-v1", previous = read(key, lines.map((_, index) => String(index)));
-    const choices = lines.map((_, index) => index).filter(index => String(index) !== previous);
-    const index = choices[Math.floor(Math.random() * choices.length)];
-    write(key, String(index));
-    return lines[index];
-  }
-  function sharedLocationMessage(coords, at, sharedRoute = null) {
-    const link = sharedLocationUrl(coords, at, course().id);
-    const planner = globalThis.RoutePlanner;
-    const route = sharedRoute ?? courseRoute(planner.prepare(JSON.parse(document.getElementById("embedded-route").textContent)));
-    const places = JSON.parse(document.getElementById("embedded-places").textContent);
-    const point = [coords.latitude, coords.longitude];
-    const place = planner.nearestPlace(point, places);
-    const projected = planner.project(route, point);
-    const clock = instant => new Intl.DateTimeFormat("nl-NL", {
-      timeZone: "Europe/Amsterdam", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
-    }).format(new Date(instant));
-    const km = meters => (meters / 1000).toLocaleString("nl-NL", { maximumFractionDigits: 0 }) + " km";
-    let update = "🏃 De West Coast Challenge: om " + clock(at) + " zijn/waren we " +
-      (place.meters <= 2000 ? "bij " : "in de buurt van ") + place.name + ".";
-    let details;
-    if (projected.gap <= Math.max(150, Math.min(500, coords.accuracy * 2))) {
-      const remaining = route.total - projected.meters;
-      const speed = teamSpeed(10);
-      const finish = at + remaining / (speed * 1000) * 3600000;
-      update += " " + sharedLocationMood(projected.meters, route.total, speed);
-      details = "We hebben " + km(projected.meters) + " afgelegd, nog " + km(remaining) +
-        " te gaan. Verwachte finishtijd: ~" + clock(finish) + ".";
-    } else {
-      const fromStart = planner.distance(route.points[0], point);
-      const toFinish = planner.distance(point, route.points.at(-1));
-      const finish = at + toFinish / (teamSpeed(10) * 1000) * 3600000;
-      details = "Vanaf de start: " + km(fromStart) + " hemelsbreed. Nog tot de finish: " +
-        km(toFinish) + " hemelsbreed. Verwachte finishtijd: ~" + clock(finish) + " (op basis van hemelsbrede afstand).";
-    }
-    return [update, details,
-      "📣 Kom je ons aanmoedigen? Vind ons op:\n" + link].join("\n\n");
   }
   function openSection(section) {
     if (typeof section !== "string" || !/^[a-z-]+$/.test(section)) throw new Error("Onbekend knelpunt.");
@@ -1844,7 +1695,7 @@ globalThis.WccShell = (() => {
     emergency.innerHTML = '<strong>Nood op zee of strand</strong><span><a href="tel:112">Bel 112</a><a href="tel:09000111">Kustwacht 0900-0111</a></span><small>Vraag bij 112 naar de Kustwacht; die alarmeert de KNRM.</small>';
     const donate = document.createElement("a"); donate.className = "action-link wcc-donate";
     donate.href = "https://www.samenvoorknrm.nl/fundraisers/onverantwoord-fanatiek"; donate.target = "_blank"; donate.rel = "noopener noreferrer";
-    donate.textContent = "Doneer aan de KNRM →";
+    donate.textContent = "❤ Doneer aan de KNRM";
     const identity = document.createElement("p"); identity.className = "wcc-identity";
     const identityLabel = document.createElement("span"); identityLabel.className = "wcc-identity-name";
     const change = document.createElement("button"); change.type = "button"; change.textContent = "Wijzig naam of sleutel";
@@ -1852,7 +1703,7 @@ globalThis.WccShell = (() => {
     identity.append(identityLabel, change);
     const supporterBlock = document.createElement("p"); supporterBlock.className = "wcc-identity wcc-supporter-identity";
     const supporterLabel = document.createElement("span"); supporterLabel.className = "wcc-supporter-name";
-    const supporterChange = document.createElement("button"); supporterChange.type = "button"; supporterChange.textContent = "Wijzig naam of delen";
+    const supporterChange = document.createElement("button"); supporterChange.type = "button"; supporterChange.className = "wcc-cta wcc-supporter-change"; supporterChange.textContent = "📍 Deel mijn positie";
     supporterChange.onclick = () => { menu.close(); setupSupporter(); };
     supporterBlock.append(supporterLabel, supporterChange);
     const supporterView = audience() === "supporter" && locationEndpoint();
@@ -2107,6 +1958,7 @@ globalThis.WccShell = (() => {
     let unasked = false;
     try { unasked = audience() === "supporter" && Boolean(locationEndpoint()) && localStorage.getItem(supporterShareKey) === null; } catch { /* geen opslag */ }
     document.body?.classList?.toggle("wcc-supporter-unasked", unasked);
+    for (const node of document.querySelectorAll(".wcc-supporter-change")) node.textContent = supporterSharing() ? "Naam of delen wijzigen" : "📍 Deel mijn positie";
     for (const node of document.querySelectorAll(".wcc-supporter-name")) {
       node.textContent = !name ? "Positie delen: naam nog niet ingesteld"
         : supporterSharing() ? "Je deelt je laatste positie als " + name : name + " · positie delen staat uit";
@@ -2145,6 +1997,7 @@ globalThis.WccShell = (() => {
     dialog.querySelector("#wcc-supporter-name").value = supporterName() || "";
     dialog.querySelector("#wcc-supporter-share").checked = supporterSharing() || localStorage.getItem(supporterShareKey) === null;
     dialog.querySelector("#wcc-supporter-error").textContent = "";
+    document.getElementById("wcc-supporter-invite")?.remove();
     dialog.showModal();
   }
   let lastSupporterShare = 0, supporterBusy = false;
@@ -2176,6 +2029,21 @@ globalThis.WccShell = (() => {
     if (supporterStarted || audience() !== "supporter" || !locationEndpoint()) return;
     supporterStarted = true;
     document.addEventListener("visibilitychange", () => shareSupporterLocation());
+    // Zachte uitnodiging (geen modaal scherm) zolang er nog geen keuze is gemaakt.
+    let tries = 0;
+    const invite = () => {
+      if (!document.body.classList.contains("wcc-supporter-unasked") || document.getElementById("wcc-supporter-invite") || ++tries > 20) return;
+      if (document.querySelector("dialog[open]") || document.body.classList.contains("wcc-splash")) { setTimeout(invite, 3000); return; }
+      const box = document.createElement("div"); box.id = "wcc-supporter-invite"; box.setAttribute("role", "region"); box.setAttribute("aria-label", "Positie delen");
+      const text = document.createElement("span"); text.textContent = "📍 Ben je in de buurt? Deel je positie met andere supporters.";
+      const yes = document.createElement("button"); yes.type = "button"; yes.className = "wcc-cta"; yes.textContent = "Delen";
+      const no = document.createElement("button"); no.type = "button"; no.textContent = "Nu niet";
+      yes.onclick = () => { box.remove(); setupSupporter(); };
+      no.onclick = () => { box.remove(); try { localStorage.setItem(supporterShareKey, "0"); } catch { /* volgende keer opnieuw */ } renderSupporterIdentity(); };
+      box.append(text, yes, no);
+      document.body.append(box);
+    };
+    setTimeout(invite, 4000);
     setInterval(() => shareSupporterLocation(), 2 * 60 * 1000);
     setTimeout(() => shareSupporterLocation(), 2500);
   }
@@ -2787,7 +2655,7 @@ globalThis.WccShell = (() => {
     icon.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"></path></svg>';
     return icon;
   }
-  return { init, home, now, live: () => Date.now() >= raceDayStart, course, courseStart, courseRoute, courseName, audience, locationEndpoint, readLiveLocation, validateLiveLocation, publishLocation, drawTimeline, personMarker, supporterMarker, supporterName, supporterSharing, setupSupporter, showOtherPositions, writerName, setCurrentApp, openSection, takeRequestedSection, sharedLocationUrl, parseSharedLocation, setSharePosition, addMapLayers, addZoneBoundary, focusRoutePosition, teamSpeed, setTeamSpeed, speedText, updateTeamPlan, destination, positionMarker, arrivalText, routeUrl, darkIcon, knrmPosts, knrmIcon, knrmMarker };
+  return { init, home, now, live: () => Date.now() >= raceDayStart, course, courseStart, courseRoute, courseName, audience, locationEndpoint, readLiveLocation, validateLiveLocation, publishLocation, drawTimeline, personMarker, supporterMarker, supporterName, supporterSharing, setupSupporter, showOtherPositions, writerName, setCurrentApp, openSection, takeRequestedSection, setSharePosition, addMapLayers, addZoneBoundary, focusRoutePosition, teamSpeed, setTeamSpeed, speedText, updateTeamPlan, destination, positionMarker, arrivalText, routeUrl, darkIcon, knrmPosts, knrmIcon, knrmMarker };
 })();
 </script>
 <link rel="manifest" href="manifest.webmanifest">
@@ -2795,7 +2663,7 @@ globalThis.WccShell = (() => {
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="wcc-audience" content="deelnemer">
 <meta name="wcc-location-url" content="https://peterhofstee.duckdns.org/api/wcc/location">
-<meta name="wcc-version" content="11296950da17">
+<meta name="wcc-version" content="11bfda56ab83">
 </head>
 <body>
   <div id="startup-screen" role="region" aria-label="West Coast Challenge">
