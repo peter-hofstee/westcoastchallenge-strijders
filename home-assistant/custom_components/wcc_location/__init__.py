@@ -20,6 +20,9 @@ from .position import Position, validate_position  # noqa: F401
 
 DOMAIN = "wcc_location"
 LOGGER = logging.getLogger(__name__)
+SUPPORTER_LIMIT = 60
+SUPPORTER_MAX_AGE = 24 * 3600
+SUPPORTER_MIN_INTERVAL = 15
 CONFIG_SCHEMA = vol.Schema(
     {
         DOMAIN: vol.Schema(
@@ -47,31 +50,36 @@ class LocationView(HomeAssistantView):
         self.lock = asyncio.Lock()
 
     def snapshot(self) -> dict | None:
-        # Top level stays the newest position so older apps keep working.
-        if not self.positions:
+        # Top level stays the newest team position so older apps keep working; supporters only appear in the list.
+        team = [item for item in self.positions.values() if item.get("role") != "supporter"]
+        if not team:
             return None
         ordered = sorted(self.positions.values(), key=lambda item: item["at"], reverse=True)
-        return {**ordered[0], "positions": ordered}
+        newest = max(team, key=lambda item: item["at"])
+        return {**newest, "positions": ordered}
 
     async def get(self, request: web.Request) -> web.Response:
         return self.json(self.snapshot(), headers={"Cache-Control": "no-store"})
 
     async def post(self, request: web.Request) -> web.Response:
-        authorization = request.headers.get("Authorization", "")
-        if not re.fullmatch(r"WCC [A-Za-z0-9_-]{32,128}", authorization) or not hmac.compare_digest(
-            authorization[4:].encode("ascii"), self.token
-        ):
-            return self.json_message("Invalid WCC write key.", 401)
         try:
             data = validate_position(await request.json())
         except (ValueError, UnicodeDecodeError):
             return self.json_message("Invalid GPS position.", 400)
         except web.HTTPRequestEntityTooLarge:
             return self.json_message("Location payload too large.", 413)
+        supporter = data.get("role") == "supporter"
+        if not supporter:
+            authorization = request.headers.get("Authorization", "")
+            if not re.fullmatch(r"WCC [A-Za-z0-9_-]{32,128}", authorization) or not hmac.compare_digest(
+                authorization[4:].encode("ascii"), self.token
+            ):
+                return self.json_message("Invalid WCC write key.", 401)
         now = time.time()
         if not now - 600 <= data["at"] <= now + 120:
             return self.json_message("GPS timestamp is not current.", 400)
-        key = data.get("name", "").casefold()
+        # Supporters share a namespace of their own, so they can never overwrite a team member.
+        key = ("supporter:" if supporter else "") + data.get("name", "").casefold()
         async with self.lock:
             previous = self.positions.get(key)
             if previous:
@@ -79,7 +87,18 @@ class LocationView(HomeAssistantView):
                     return self.json(previous, headers={"Cache-Control": "no-store"})
                 if data["at"] <= previous["at"]:
                     return self.json_message("A newer position is already stored.", 409)
-            updated = {**self.positions, key: data}
+                if supporter and data["at"] - previous["at"] < SUPPORTER_MIN_INTERVAL:
+                    return self.json_message("Supporter positions can be updated once per 15 seconds.", 429)
+            current = self.positions
+            if supporter:
+                # Last positions only: supporters disappear after a day and their number is capped.
+                current = {
+                    k: v for k, v in current.items()
+                    if v.get("role") != "supporter" or v["at"] >= now - SUPPORTER_MAX_AGE
+                }
+                if key not in current and sum(1 for v in current.values() if v.get("role") == "supporter") >= SUPPORTER_LIMIT:
+                    return self.json_message("Too many supporters are sharing a position.", 429)
+            updated = {**current, key: data}
             try:
                 await self.store.async_save({"positions": updated})
             except (HomeAssistantError, OSError):

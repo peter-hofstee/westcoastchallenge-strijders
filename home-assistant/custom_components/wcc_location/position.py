@@ -10,6 +10,7 @@ NAME_PATTERN = r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,19}"
 
 class Position(TypedDict, total=False):
     name: str
+    role: str
     id: str
     latitude: float
     longitude: float
@@ -53,4 +54,9 @@ def validate_position(data: object) -> Position:
         if not isinstance(name, str) or not re.fullmatch(NAME_PATTERN, name):
             raise ValueError("Invalid name.")
         position["name"] = name
+    role = data.get("role")
+    if role is not None:
+        if role != "supporter" or "name" not in position:
+            raise ValueError("Invalid role.")
+        position["role"] = role
     return position
