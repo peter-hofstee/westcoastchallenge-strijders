@@ -1433,7 +1433,8 @@ globalThis.WccShell = (() => {
   }
   const speedControls = [];
   const mapLayers = [];
-  const raceDayStart = new Date("2026-12-12T00:00:00+01:00").getTime();
+  // Vanaf deze datum geen simulatie meer: altijd echte klok en GPS (ook tijdens de testdag 5 december).
+  const raceDayStart = new Date("2026-12-05T00:00:00+01:00").getTime();
   // Official latest finish in Den Helder is 20:00 (wedstrijdgids); the slider spans the course start to that limit.
   // Not stored: every fresh visit starts at the current clock; only app switches carry a chosen time via ?wcc-time.
   const simLast = 20 * 60;
@@ -2742,7 +2743,7 @@ globalThis.WccShell = (() => {
     icon.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"></path></svg>';
     return icon;
   }
-  return { init, home, now, course, courseStart, courseRoute, courseName, audience, locationEndpoint, readLiveLocation, validateLiveLocation, publishLocation, drawTimeline, personMarker, showOtherPositions, writerName, setCurrentApp, openSection, takeRequestedSection, sharedLocationUrl, parseSharedLocation, setSharePosition, addMapLayers, addZoneBoundary, focusRoutePosition, teamSpeed, setTeamSpeed, speedText, updateTeamPlan, destination, positionMarker, arrivalText, routeUrl, darkIcon, knrmPosts, knrmIcon, knrmMarker };
+  return { init, home, now, live: () => Date.now() >= raceDayStart, course, courseStart, courseRoute, courseName, audience, locationEndpoint, readLiveLocation, validateLiveLocation, publishLocation, drawTimeline, personMarker, showOtherPositions, writerName, setCurrentApp, openSection, takeRequestedSection, sharedLocationUrl, parseSharedLocation, setSharePosition, addMapLayers, addZoneBoundary, focusRoutePosition, teamSpeed, setTeamSpeed, speedText, updateTeamPlan, destination, positionMarker, arrivalText, routeUrl, darkIcon, knrmPosts, knrmIcon, knrmMarker };
 })();
 </script>
 <link rel="manifest" href="manifest.webmanifest">
@@ -2750,7 +2751,7 @@ globalThis.WccShell = (() => {
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="wcc-audience" content="deelnemer">
 <meta name="wcc-location-url" content="https://peterhofstee.duckdns.org/api/wcc/location">
-<meta name="wcc-version" content="221b30151ca9">
+<meta name="wcc-version" content="4e66eb0a26f0">
 </head>
 <body>
   <div id="startup-screen" role="region" aria-label="West Coast Challenge">
@@ -4337,7 +4338,28 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     };
     $("radius").onchange = cancelSearch;
     $("search").onclick = search;
+    let gpsBusy = false;
+    // Live: de eigen positie volgt het GPS; alleen als GPS ontbreekt valt de app terug op een tijdsschatting.
+    function followGps(closeMenu = false) {
+      const fallback = reason => {
+        status("GPS niet beschikbaar (" + reason + "); tijdsschatting getoond.", true);
+        if (positionMeters === null) estimatePosition(closeMenu);
+      };
+      if (!navigator.geolocation) { fallback("geen GPS in deze browser"); return; }
+      if (gpsBusy) return;
+      gpsBusy = true;
+      navigator.geolocation.getCurrentPosition(({ coords }) => {
+        gpsBusy = false;
+        try {
+          const projected = core.projectGps(route, [coords.latitude, coords.longitude], coords.accuracy);
+          if (positionSource === "GPS" && positionMeters !== null && Math.abs(projected.meters - positionMeters) < 30) return;
+          updatePosition(projected.meters, "GPS", null, closeMenu);
+        } catch (error) { fallback(error.message); }
+      }, error => { gpsBusy = false; fallback(error.message || "onbekende fout"); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+    }
+    setInterval(() => { if (WccShell.live() && route && document.visibilityState === "visible") followGps(false); }, 60000);
     function setInitialEstimatedPosition(closeMenu = true) {
+      if (WccShell.live()) { followGps(closeMenu); return; }
       const schedule = raceSchedule();
       $("simulation-speed").value = String(schedule.speed);
       const current = WccShell.now();
