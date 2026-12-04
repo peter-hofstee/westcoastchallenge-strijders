@@ -18,6 +18,7 @@ class Position(TypedDict, total=False):
     at: int
     course: str
     speed: float
+    simulated_at: int
 
 
 def number(value: object, minimum: float, maximum: float) -> float:
@@ -59,4 +60,9 @@ def validate_position(data: object) -> Position:
         if role != "supporter" or "name" not in position:
             raise ValueError("Invalid role.")
         position["role"] = role
+    simulated_at = data.get("simulated_at")
+    if simulated_at is not None:
+        if isinstance(simulated_at, bool) or not isinstance(simulated_at, int) or simulated_at <= 0 or role == "supporter":
+            raise ValueError("Invalid simulation timestamp.")
+        position["simulated_at"] = simulated_at
     return position

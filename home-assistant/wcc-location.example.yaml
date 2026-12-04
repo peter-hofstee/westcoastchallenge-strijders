@@ -2,3 +2,6 @@
 # Copy this file to /config/wcc-location.yaml and set an independently generated
 # WCC key (32-128 URL-safe characters), not a Home Assistant access token.
 write_token: REPLACE_WITH_A_SEPARATE_RANDOM_WCC_WRITE_KEY
+# Set the SHA-256 hex digest of the participant login password on the server.
+# Keep the actual password out of public configuration and source code.
+# login_password_hash: <64 lowercase hex characters>

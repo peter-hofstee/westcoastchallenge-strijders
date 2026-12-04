@@ -1,10 +1,14 @@
 """Public read-only WCC location and separately authenticated GPS updates."""
 
 import asyncio
+from collections import deque
+from datetime import datetime, timedelta, timezone
+import hashlib
 import hmac
 import json
 import logging
 import re
+import secrets
 import time
 
 from aiohttp import web
@@ -23,10 +27,15 @@ LOGGER = logging.getLogger(__name__)
 SUPPORTER_LIMIT = 60
 SUPPORTER_MAX_AGE = 24 * 3600
 SUPPORTER_MIN_INTERVAL = 15
+SESSION_LIFETIME = 24 * 3600
+RACE_DAY_START = datetime(2026, 12, 12, tzinfo=timezone(timedelta(hours=1))).timestamp()
 CONFIG_SCHEMA = vol.Schema(
     {
         DOMAIN: vol.Schema(
-            {vol.Required("write_token"): vol.All(str, vol.Match(r"^[A-Za-z0-9_-]{32,128}$"))}
+            {
+                vol.Required("write_token"): vol.All(str, vol.Match(r"^[A-Za-z0-9_-]{32,128}$")),
+                vol.Optional("login_password_hash"): vol.All(str, vol.Match(r"^[a-f0-9]{64}$")),
+            }
         )
     },
     extra=vol.ALLOW_EXTRA,
@@ -48,6 +57,14 @@ class LocationView(HomeAssistantView):
         self.token = token.encode("ascii")
         self.positions = positions or {}
         self.lock = asyncio.Lock()
+        self.sessions: dict[str, float] = {}
+
+    def authorized(self, request: web.Request) -> bool:
+        authorization = request.headers.get("Authorization", "")
+        if not re.fullmatch(r"WCC [A-Za-z0-9_-]{32,128}", authorization):
+            return False
+        token = authorization[4:]
+        return hmac.compare_digest(token.encode("ascii"), self.token) or self.sessions.get(token, 0) > time.time()
 
     def snapshot(self) -> dict | None:
         # Top level stays the newest team position so older apps keep working; supporters only appear in the list.
@@ -70,12 +87,11 @@ class LocationView(HomeAssistantView):
             return self.json_message("Location payload too large.", 413)
         supporter = data.get("role") == "supporter"
         if not supporter:
-            authorization = request.headers.get("Authorization", "")
-            if not re.fullmatch(r"WCC [A-Za-z0-9_-]{32,128}", authorization) or not hmac.compare_digest(
-                authorization[4:].encode("ascii"), self.token
-            ):
+            if not self.authorized(request):
                 return self.json_message("Invalid WCC write key.", 401)
         now = time.time()
+        if "simulated_at" in data and now >= RACE_DAY_START:
+            return self.json_message("Simulation is disabled on race day.", 400)
         if not now - 600 <= data["at"] <= now + 120:
             return self.json_message("GPS timestamp is not current.", 400)
         # Supporters share a namespace of their own, so they can never overwrite a team member.
@@ -107,6 +123,64 @@ class LocationView(HomeAssistantView):
             self.positions = updated
         return self.json(data, headers={"Cache-Control": "no-store"})
 
+    async def delete(self, request: web.Request) -> web.Response:
+        if not self.authorized(request):
+            return self.json_message("Invalid WCC write key.", 401)
+        async with self.lock:
+            try:
+                await self.store.async_save({"positions": {}})
+            except (HomeAssistantError, OSError):
+                LOGGER.exception("WCC positions could not be cleared")
+                return self.json_message("Positions were not cleared.", 503)
+            self.positions = {}
+        return self.json({"cleared": True}, headers={"Cache-Control": "no-store"})
+
+
+class SessionView(HomeAssistantView):
+    url = "/api/wcc/session"
+    name = "api:wcc:session"
+    requires_auth = False
+    cors_allowed = True
+    max_body_size = 2048
+
+    def __init__(self, locations: LocationView, password_hash: str | None) -> None:
+        self.locations = locations
+        self.password_hash = password_hash
+        self.attempts: deque[float] = deque()
+
+    async def post(self, request: web.Request) -> web.Response:
+        now = time.time()
+        while self.attempts and self.attempts[0] <= now - 60:
+            self.attempts.popleft()
+        if len(self.attempts) >= 20:
+            return self.json_message("Too many login attempts. Try again in a minute.", 429)
+        self.attempts.append(now)
+        if not self.password_hash:
+            return self.json_message("Password login is not configured.", 503)
+        try:
+            data = await request.json()
+        except (ValueError, UnicodeDecodeError):
+            return self.json_message("Invalid login.", 400)
+        except web.HTTPRequestEntityTooLarge:
+            return self.json_message("Login payload too large.", 413)
+        if not isinstance(data, dict):
+            return self.json_message("Invalid login.", 400)
+        name, password = data.get("name"), data.get("password")
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,19}", name):
+            return self.json_message("Invalid name.", 400)
+        if not isinstance(password, str) or not 1 <= len(password) <= 128:
+            return self.json_message("Invalid password.", 400)
+        digest = hashlib.sha256(password.encode("utf-8")).hexdigest()
+        if not hmac.compare_digest(digest, self.password_hash):
+            return self.json_message("Invalid password.", 401)
+        self.locations.sessions = {key: expiry for key, expiry in self.locations.sessions.items() if expiry > now}
+        if len(self.locations.sessions) >= 100:
+            return self.json_message("Too many active sessions.", 429)
+        token = secrets.token_urlsafe(32)
+        expires = now + SESSION_LIFETIME
+        self.locations.sessions[token] = expires
+        return self.json({"token": token, "expires": expires}, headers={"Cache-Control": "no-store"})
+
 
 def load_positions(saved: object) -> dict[str, Position]:
     if saved is None:
@@ -120,5 +194,7 @@ def load_positions(saved: object) -> dict[str, Position]:
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     store = Store(hass, 1, DOMAIN)
     positions = load_positions(await store.async_load())
-    hass.http.register_view(LocationView(store, config[DOMAIN]["write_token"], positions))
+    locations = LocationView(store, config[DOMAIN]["write_token"], positions)
+    hass.http.register_view(locations)
+    hass.http.register_view(SessionView(locations, config[DOMAIN].get("login_password_hash")))
     return True
