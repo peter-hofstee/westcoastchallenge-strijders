@@ -10,6 +10,7 @@ import logging
 import re
 import secrets
 import time
+from zoneinfo import ZoneInfo
 
 from aiohttp import web
 import voluptuous as vol
@@ -25,9 +26,9 @@ from .position import Position, validate_position  # noqa: F401
 DOMAIN = "wcc_location"
 LOGGER = logging.getLogger(__name__)
 SUPPORTER_LIMIT = 60
-SUPPORTER_MAX_AGE = 24 * 3600
 SUPPORTER_MIN_INTERVAL = 15
-SESSION_LIFETIME = 24 * 3600
+SESSION_LIFETIME = 14 * 24 * 3600
+AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 RACE_DAY_START = datetime(2026, 12, 12, tzinfo=timezone(timedelta(hours=1))).timestamp()
 CONFIG_SCHEMA = vol.Schema(
     {
@@ -40,6 +41,10 @@ CONFIG_SCHEMA = vol.Schema(
     },
     extra=vol.ALLOW_EXTRA,
 )
+
+
+def is_today(at: int, now: float) -> bool:
+    return datetime.fromtimestamp(at, AMSTERDAM).date() == datetime.fromtimestamp(now, AMSTERDAM).date()
 
 
 class LocationView(HomeAssistantView):
@@ -68,10 +73,12 @@ class LocationView(HomeAssistantView):
 
     def snapshot(self) -> dict | None:
         # Top level stays the newest team position so older apps keep working; supporters only appear in the list.
-        team = [item for item in self.positions.values() if item.get("role") != "supporter"]
+        now = time.time()
+        current = [item for item in self.positions.values() if is_today(item["at"], now)]
+        team = [item for item in current if item.get("role") != "supporter"]
         if not team:
             return None
-        ordered = sorted(self.positions.values(), key=lambda item: item["at"], reverse=True)
+        ordered = sorted(current, key=lambda item: item["at"], reverse=True)
         newest = max(team, key=lambda item: item["at"])
         return {**newest, "positions": ordered}
 
@@ -97,7 +104,8 @@ class LocationView(HomeAssistantView):
         # Supporters share a namespace of their own, so they can never overwrite a team member.
         key = ("supporter:" if supporter else "") + data.get("name", "").casefold()
         async with self.lock:
-            previous = self.positions.get(key)
+            current = {k: v for k, v in self.positions.items() if is_today(v["at"], now)}
+            previous = current.get(key)
             if previous:
                 if data == previous:
                     return self.json(previous, headers={"Cache-Control": "no-store"})
@@ -105,13 +113,7 @@ class LocationView(HomeAssistantView):
                     return self.json_message("A newer position is already stored.", 409)
                 if supporter and data["at"] - previous["at"] < SUPPORTER_MIN_INTERVAL:
                     return self.json_message("Supporter positions can be updated once per 15 seconds.", 429)
-            current = self.positions
             if supporter:
-                # Last positions only: supporters disappear after a day and their number is capped.
-                current = {
-                    k: v for k, v in current.items()
-                    if v.get("role") != "supporter" or v["at"] >= now - SUPPORTER_MAX_AGE
-                }
                 if key not in current and sum(1 for v in current.values() if v.get("role") == "supporter") >= SUPPORTER_LIMIT:
                     return self.json_message("Too many supporters are sharing a position.", 429)
             updated = {**current, key: data}

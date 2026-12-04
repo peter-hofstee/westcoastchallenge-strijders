@@ -1924,9 +1924,13 @@ globalThis.WccShell = (() => {
     setTimeout(autoPublish, 1500);
   }
   const ownTrailKey = "wcc-own-trail-v1";
+  const dayFormat = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Amsterdam", year: "numeric", month: "2-digit", day: "2-digit" });
+  function isToday(at) {
+    return Number.isFinite(at) && dayFormat.format(new Date(at * 1000)) === dayFormat.format(new Date(Date.now()));
+  }
   let timelineArgs = null, timelineLayer = null;
   function ownTrail() {
-    try { const list = JSON.parse(localStorage.getItem(ownTrailKey) || "[]"); return Array.isArray(list) ? list : []; } catch { return []; }
+    try { const list = JSON.parse(localStorage.getItem(ownTrailKey) || "[]"); return Array.isArray(list) ? list.filter(entry => isToday(entry[0])) : []; } catch { return []; }
   }
   function recordOwnPosition(position) {
     const list = ownTrail().filter(entry => entry[0] !== position.at);
@@ -2089,7 +2093,7 @@ globalThis.WccShell = (() => {
         : name ? name + ", je positie delen staat uit."
         : "Laat andere supporters zien waar je bent, en zie waar zij zijn. Alleen je naam, laatste positie en tijd.";
     }
-    const mine = supporterSharing() ? supporterStatus : null;
+    const mine = supporterSharing() && supporterStatus && isToday(supporterStatus.at) ? supporterStatus : null;
     for (const node of document.querySelectorAll(".wcc-supporter-last")) {
       node.textContent = mine ? "Laatst gedeeld: " + (mine.place ? "bij " + mine.place + " · " : "") + new Intl.DateTimeFormat("nl-NL", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Amsterdam" }).format(new Date(mine.at * 1000)) : "";
       node.hidden = !mine;
@@ -2103,7 +2107,7 @@ globalThis.WccShell = (() => {
       dialog.id = "wcc-supporter";
       dialog.setAttribute("aria-labelledby", "wcc-supporter-title");
       dialog.innerHTML = '<div class="dialog-header"><h2 id="wcc-supporter-title">Jouw positie delen</h2><form method="dialog"><button id="wcc-supporter-close">Nu niet</button></form></div>' +
-        '<p>Ben je in de buurt en wil je ook je laatste locatie delen met de andere supporters? Alleen je naam, je laatste positie en het tijdstip worden getoond, en je ziet dan ook die van hen. Posities verdwijnen na 24 uur. Je kunt dit altijd aanpassen of uitzetten via het menu (Wijzig naam of delen).</p>' +
+        '<p>Ben je in de buurt en wil je ook je laatste locatie delen met de andere supporters? Alleen je naam, je laatste positie en het tijdstip worden getoond, en je ziet dan ook die van hen. Alleen posities van vandaag worden getoond; elke Nederlandse kalenderdag begint opnieuw. Je kunt dit altijd aanpassen of uitzetten via het menu (Wijzig naam of delen).</p>' +
         '<form id="wcc-supporter-form"><label>Jouw naam <input id="wcc-supporter-name" type="text" autocomplete="off" maxlength="20"></label>' +
         '<label class="wcc-check"><input id="wcc-supporter-share" type="checkbox"> Deel mijn laatste locatie met alle supporters</label>' +
         '<p id="wcc-supporter-error" role="alert"></p><button type="submit">Bewaar</button></form>';
@@ -2200,8 +2204,10 @@ globalThis.WccShell = (() => {
     if (data === null) return null;
     const newest = validateLiveLocation(data);
     // Older servers return one position; newer ones add everybody's latest position.
-    const all = Array.isArray(data.positions) ? data.positions.map(validateLiveLocation) : [newest];
-    const { positions, ...rest } = newest;
+    const all = (Array.isArray(data.positions) ? data.positions.map(validateLiveLocation) : [newest]).filter(item => isToday(item.at));
+    const team = all.filter(item => item.role !== "supporter").sort((a, b) => b.at - a.at);
+    if (!team.length) return null;
+    const { positions, ...rest } = team[0];
     return { ...rest, positions: all };
   }
   function validateLiveLocation(data) {
@@ -2231,14 +2237,16 @@ globalThis.WccShell = (() => {
   // Strijders apps: show the latest position of everyone except the person using this phone.
   function showOtherPositions(map) {
     const layer = L.layerGroup().addTo(map);
-    let busy = false;
+    let busy = false, receivedAt = 0;
     const refresh = async () => {
       if (busy || !locationEndpoint()) return;
+      if (!isToday(receivedAt)) layer.clearLayers();
       busy = true;
       try {
         const live = await readLiveLocation();
         const own = (writerName() || "").toLowerCase();
         layer.clearLayers();
+        receivedAt = Date.now() / 1000;
         for (const position of live?.positions || []) {
           if (position.role === "supporter") continue;
           if (position.name && position.name.toLowerCase() === own) continue;
@@ -2903,7 +2911,7 @@ globalThis.WccShell = (() => {
     icon.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"></path></svg>';
     return icon;
   }
-  return { init, home, now, live: () => !simulating(), accessLocked: () => accessLocked, course, courseStart, courseRoute, courseName, audience, locationEndpoint, readLiveLocation, validateLiveLocation, publishLocation, drawTimeline, personMarker, runnerColor, supporterMarker, supporterName, supporterSharing, setSupporterStatus, setupSupporter, showOtherPositions, writerName, setCurrentApp, openSection, takeRequestedSection, setSharePosition, addMapLayers, addZoneBoundary, focusRoutePosition, teamSpeed, setTeamSpeed, speedText, journeyText, updateTeamPlan, destination, positionMarker, arrivalText, routeUrl, darkIcon, knrmPosts, knrmIcon, knrmMarker };
+  return { init, home, now, live: () => !simulating(), accessLocked: () => accessLocked, course, courseStart, courseRoute, courseName, audience, locationEndpoint, readLiveLocation, validateLiveLocation, isToday, publishLocation, drawTimeline, personMarker, runnerColor, supporterMarker, supporterName, supporterSharing, setSupporterStatus, setupSupporter, showOtherPositions, writerName, setCurrentApp, openSection, takeRequestedSection, setSharePosition, addMapLayers, addZoneBoundary, focusRoutePosition, teamSpeed, setTeamSpeed, speedText, journeyText, updateTeamPlan, destination, positionMarker, arrivalText, routeUrl, darkIcon, knrmPosts, knrmIcon, knrmMarker };
 })();
 </script>
 <link rel="manifest" href="manifest.webmanifest">
@@ -2911,7 +2919,7 @@ globalThis.WccShell = (() => {
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="wcc-audience" content="deelnemer">
 <meta name="wcc-location-url" content="https://peterhofstee.duckdns.org/api/wcc/location">
-<meta name="wcc-version" content="e4184b3353c7">
+<meta name="wcc-version" content="1d1b2b31f844">
 </head>
 <body>
   <div id="startup-screen" role="region" aria-label="West Coast Challenge">
