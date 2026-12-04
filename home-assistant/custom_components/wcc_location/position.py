@@ -5,7 +5,11 @@ import re
 from typing import TypedDict
 
 
-class Position(TypedDict):
+NAME_PATTERN = r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,19}"
+
+
+class Position(TypedDict, total=False):
+    name: str
     id: str
     latitude: float
     longitude: float
@@ -35,7 +39,7 @@ def validate_position(data: object) -> Position:
         raise ValueError("Invalid GPS timestamp.")
     if course not in ("hele", "halve"):
         raise ValueError("Invalid course.")
-    return Position(
+    position = Position(
         id=identifier,
         latitude=number(data.get("latitude"), -90, 90),
         longitude=number(data.get("longitude"), -180, 180),
@@ -44,3 +48,9 @@ def validate_position(data: object) -> Position:
         course=course,
         speed=number(data.get("speed"), 1, 30),
     )
+    name = data.get("name")
+    if name is not None:
+        if not isinstance(name, str) or not re.fullmatch(NAME_PATTERN, name):
+            raise ValueError("Invalid name.")
+        position["name"] = name
+    return position

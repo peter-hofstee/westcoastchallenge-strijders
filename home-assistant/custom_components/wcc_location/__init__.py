@@ -16,7 +16,7 @@ from homeassistant.helpers.http import HomeAssistantView
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 
-from .position import Position, validate_position
+from .position import Position, validate_position  # noqa: F401
 
 DOMAIN = "wcc_location"
 LOGGER = logging.getLogger(__name__)
@@ -39,15 +39,22 @@ class LocationView(HomeAssistantView):
     max_body_size = 2048
 
     def __init__(
-        self, store: Store[Position], token: str, position: Position | None
+        self, store: Store, token: str, positions: dict[str, Position] | None
     ) -> None:
         self.store = store
         self.token = token.encode("ascii")
-        self.position = position
+        self.positions = positions or {}
         self.lock = asyncio.Lock()
 
+    def snapshot(self) -> dict | None:
+        # Top level stays the newest position so older apps keep working.
+        if not self.positions:
+            return None
+        ordered = sorted(self.positions.values(), key=lambda item: item["at"], reverse=True)
+        return {**ordered[0], "positions": ordered}
+
     async def get(self, request: web.Request) -> web.Response:
-        return self.json(self.position, headers={"Cache-Control": "no-store"})
+        return self.json(self.snapshot(), headers={"Cache-Control": "no-store"})
 
     async def post(self, request: web.Request) -> web.Response:
         authorization = request.headers.get("Authorization", "")
@@ -64,24 +71,35 @@ class LocationView(HomeAssistantView):
         now = time.time()
         if not now - 600 <= data["at"] <= now + 120:
             return self.json_message("GPS timestamp is not current.", 400)
+        key = data.get("name", "").casefold()
         async with self.lock:
-            if self.position:
-                if data == self.position:
-                    return self.json(self.position, headers={"Cache-Control": "no-store"})
-                if data["at"] <= self.position["at"]:
-                    return self.json_message("A newer team position is already stored.", 409)
+            previous = self.positions.get(key)
+            if previous:
+                if data == previous:
+                    return self.json(previous, headers={"Cache-Control": "no-store"})
+                if data["at"] <= previous["at"]:
+                    return self.json_message("A newer position is already stored.", 409)
+            updated = {**self.positions, key: data}
             try:
-                await self.store.async_save(data)
+                await self.store.async_save({"positions": updated})
             except (HomeAssistantError, OSError):
-                LOGGER.exception("WCC team position could not be saved")
+                LOGGER.exception("WCC position could not be saved")
                 return self.json_message("Position was not saved.", 503)
-            self.position = data
+            self.positions = updated
         return self.json(data, headers={"Cache-Control": "no-store"})
 
 
+def load_positions(saved: object) -> dict[str, Position]:
+    if saved is None:
+        return {}
+    if isinstance(saved, dict) and "positions" in saved:
+        return {key: validate_position(value) for key, value in saved["positions"].items()}
+    position = validate_position(saved)
+    return {position.get("name", "").casefold(): position}
+
+
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    store = Store[Position](hass, 1, DOMAIN)
-    saved = await store.async_load()
-    position = validate_position(saved) if saved is not None else None
-    hass.http.register_view(LocationView(store, config[DOMAIN]["write_token"], position))
+    store = Store(hass, 1, DOMAIN)
+    positions = load_positions(await store.async_load())
+    hass.http.register_view(LocationView(store, config[DOMAIN]["write_token"], positions))
     return True
