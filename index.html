@@ -1982,9 +1982,54 @@ globalThis.WccShell = (() => {
       if (audience() === "supporter") setTimeout(introduceAbout, showSplash ? 2300 : 600);
     }
     else { home(); introduceAbout(); }
+    handleInvite();
   }
   const writerKey = "wcc-location-writer-v1", nameKey = "wcc-location-name-v1";
   const namePattern = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,19}$/;
+  const inviteIterations = 600000;
+  const fromBase64Url = text => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), char => char.charCodeAt(0));
+  async function decryptInvite(blob, password) {
+    const bytes = fromBase64Url(blob);
+    if (bytes.length < 45) throw new Error("De uitnodiging is onvolledig.");
+    const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
+    const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: bytes.slice(0, 16), iterations: inviteIterations, hash: "SHA-256" },
+      material, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+    let plain;
+    try { plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.slice(16, 28) }, key, bytes.slice(28)); }
+    catch (error) { throw new Error("Wachtwoord klopt niet."); }
+    const { k, n } = JSON.parse(new TextDecoder().decode(plain));
+    if (!/^[A-Za-z0-9_-]{32,128}$/.test(k) || !namePattern.test(n)) throw new Error("De uitnodiging is ongeldig.");
+    return { key: k, name: n };
+  }
+  // An invite link carries the writer key and name encrypted with a password that is shared separately.
+  function handleInvite() {
+    if (audience() === "supporter") return;
+    const blob = new URLSearchParams(new URL(location.href).hash.slice(1)).get("invite");
+    if (!blob) return;
+    const clean = new URL(location.href); clean.hash = "";
+    history.replaceState(history.state, "", clean.href);
+    const dialog = document.createElement("dialog");
+    dialog.setAttribute("aria-labelledby", "wcc-invite-title");
+    dialog.innerHTML = '<div class="dialog-header"><h2 id="wcc-invite-title">Uitnodiging</h2><form method="dialog"><button>Sluiten</button></form></div>' +
+      '<p>Voer het wachtwoord in dat je apart hebt ontvangen. Dit hoeft maar één keer.</p>' +
+      '<form id="wcc-invite-form"><label>Wachtwoord <input id="wcc-invite-password" type="password" autocomplete="off" required></label>' +
+      '<p id="wcc-invite-error" role="alert"></p><button type="submit">Activeer</button></form>';
+    document.body.append(dialog);
+    dialog.querySelector("#wcc-invite-form").onsubmit = async event => {
+      event.preventDefault();
+      const error = dialog.querySelector("#wcc-invite-error");
+      error.textContent = "";
+      try {
+        const { key, name } = await decryptInvite(blob, dialog.querySelector("#wcc-invite-password").value);
+        localStorage.setItem(writerKey, key);
+        localStorage.setItem(nameKey, name);
+        dialog.close();
+        renderIdentity();
+        notify("Ingesteld voor " + name + ". Druk op de locatieknop om je positie te delen.");
+      } catch (failure) { error.textContent = failure.message; }
+    };
+    dialog.showModal();
+  }
   let publishing = false;
   function writerName() {
     try { return localStorage.getItem(nameKey); } catch (error) { return null; }
@@ -2637,7 +2682,7 @@ globalThis.WccShell = (() => {
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="wcc-audience" content="deelnemer">
 <meta name="wcc-location-url" content="https://peterhofstee.duckdns.org/api/wcc/location">
-<meta name="wcc-version" content="093b4073f20e">
+<meta name="wcc-version" content="09c9217bfe21">
 </head>
 <body>
   <div id="startup-screen" role="region" aria-label="West Coast Challenge">
