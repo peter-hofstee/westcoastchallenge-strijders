@@ -1307,8 +1307,8 @@ html[data-wcc-app="wisselplanner"] #menu-panel .settings input { max-width: 100%
 .wcc-emergency span { display: flex; flex-wrap: wrap; gap: 6px; }
 .wcc-emergency a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; background: var(--cp-danger, #c62828); color: #fff; font-weight: 700; text-decoration: none; }
 .wcc-emergency small { font-size: 12px; }
-#menu-dialog .wcc-donate { display: flex; align-items: center; justify-content: center; margin: 10px 0 6px; min-height: 48px; padding: 10px 14px; background: var(--cp-accent, #ef6c00); color: #fff; font-weight: 800; font-size: 15px; text-decoration: none; letter-spacing: .02em; }
-#menu-dialog .wcc-donate:hover, #menu-dialog .wcc-donate:focus-visible { filter: brightness(1.12); }
+a.action-link.wcc-donate { display: flex; align-items: center; justify-content: center; margin: 10px 0 6px; min-height: 48px; padding: 10px 14px; background: var(--cp-accent, #ef6c00); color: var(--cp-accent-fg, #0b1418); font-weight: 700; font-size: 15px; text-decoration: none; text-transform: uppercase; letter-spacing: .02em; }
+a.action-link.wcc-donate:hover, a.action-link.wcc-donate:focus-visible { filter: brightness(1.12); }
 .wcc-cta { background: #2e7d32; border-color: #66bb6a; color: #fff; font-weight: 800; }
 .wcc-supporter-card { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; padding: 10px 12px; border-left: 4px solid #66bb6a; background: rgba(102, 187, 106, .12); }
 .wcc-supporter-card strong { font-family: "Oswald", "Segoe UI", sans-serif; text-transform: uppercase; letter-spacing: .03em; color: #81c784; font-size: 15px; }
@@ -1698,7 +1698,7 @@ globalThis.WccShell = (() => {
     emergency.innerHTML = '<strong>Nood op zee of strand</strong><span><a href="tel:112">Bel 112</a><a href="tel:09000111">Kustwacht 0900-0111</a></span><small>Vraag bij 112 naar de Kustwacht; die alarmeert de KNRM.</small>';
     const donate = document.createElement("a"); donate.className = "action-link wcc-donate";
     donate.href = "https://www.samenvoorknrm.nl/fundraisers/onverantwoord-fanatiek"; donate.target = "_blank"; donate.rel = "noopener noreferrer";
-    donate.textContent = "❤ Doneer aan de KNRM";
+    donate.textContent = "❤ Sponsor ons · doneer aan de KNRM";
     const identity = document.createElement("p"); identity.className = "wcc-identity";
     const identityLabel = document.createElement("span"); identityLabel.className = "wcc-identity-name";
     const change = document.createElement("button"); change.type = "button"; change.textContent = "Wijzig naam of sleutel";
@@ -2676,7 +2676,7 @@ globalThis.WccShell = (() => {
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="wcc-audience" content="deelnemer">
 <meta name="wcc-location-url" content="https://peterhofstee.duckdns.org/api/wcc/location">
-<meta name="wcc-version" content="7c0b3a03558c">
+<meta name="wcc-version" content="ee0032fcefb6">
 </head>
 <body>
   <div id="startup-screen" role="region" aria-label="West Coast Challenge">
