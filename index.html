@@ -1986,13 +1986,15 @@ globalThis.WccShell = (() => {
     if (publishing) return;
     const key = localStorage.getItem(writerKey);
     if (!key) { setupWriter(); return; }
-    if (!navigator.geolocation) throw new Error("GPS-locatie is niet beschikbaar in deze browser.");
+    // Voor wedstrijddag publiceert de knop de gesimuleerde positie van de kaart.
+    const simulated = Date.now() < raceDayStart && sharePosition ? sharePosition.point : null;
+    if (!simulated && !navigator.geolocation) throw new Error("GPS-locatie is niet beschikbaar in deze browser.");
     const buttons = [...document.querySelectorAll("[data-wcc-share-location]")];
     publishing = true;
     buttons.forEach(button => { button.disabled = true; });
-    notify("GPS-positie bepalen en versturen...");
+    notify(simulated ? "Gesimuleerde positie versturen..." : "GPS-positie bepalen en versturen...");
     try {
-      const position = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve,
+      const position = simulated ? { coords: { latitude: simulated[0], longitude: simulated[1], accuracy: 0 }, timestamp: Date.now() } : await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve,
         error => reject(new Error("GPS niet beschikbaar: " + error.message)),
         { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }));
       const data = validateLiveLocation({
@@ -2533,7 +2535,7 @@ globalThis.WccShell = (() => {
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="wcc-audience" content="deelnemer">
 <meta name="wcc-location-url" content="https://peterhofstee.duckdns.org/api/wcc/location">
-<meta name="wcc-version" content="fe4db180b4ff">
+<meta name="wcc-version" content="05bfd95c3e47">
 </head>
 <body>
   <div id="startup-screen" role="region" aria-label="West Coast Challenge">
