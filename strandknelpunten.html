@@ -1866,7 +1866,7 @@ globalThis.WccShell = (() => {
     }
     for (const button of document.querySelectorAll("[data-wcc-share-location]")) button.onclick = shareLocation;
     renderCourse();
-    const url = new URL(location.href), opened = audience() === "supporter" || url.searchParams.has("g") || url.searchParams.get("wcc-open") === "1";
+    const url = new URL(location.href), opened = Boolean(audience()) || url.searchParams.has("g") || url.searchParams.get("wcc-open") === "1";
     const showSplash = audience() === "supporter" && !url.searchParams.has("g") && url.searchParams.get("wcc-open") !== "1" && !read(splashKey, ["1"]);
     const layer = url.searchParams.get("wcc-layer");
     if (layer !== null) {
@@ -2617,7 +2617,7 @@ globalThis.WccShell = (() => {
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="wcc-audience" content="deelnemer">
 <meta name="wcc-location-url" content="https://peterhofstee.duckdns.org/api/wcc/location">
-<meta name="wcc-version" content="09c9217bfe21">
+<meta name="wcc-version" content="bcb676decf8b">
 </head>
 <body>
   <div id="startup-screen" role="region" aria-label="West Coast Challenge">
