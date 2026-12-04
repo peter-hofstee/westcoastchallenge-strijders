@@ -1505,7 +1505,7 @@ globalThis.WccShell = (() => {
           localStorage.setItem(sessionExpiryKey, String(session.expires * 1000));
         }
         localStorage.setItem(nameKey, name);
-        sessionStorage.setItem(accessStorageKey, accessVerifier);
+        localStorage.setItem(accessStorageKey, accessVerifier);
         accessLocked = false;
         document.documentElement.dataset.wccUnlocked = "true";
         document.documentElement.classList.remove("wcc-access-locked");
@@ -1807,8 +1807,12 @@ globalThis.WccShell = (() => {
   }
   function init(id, menuId, toggleId) {
     if (!apps[id]) throw new Error("Onbekend WCC-onderdeel.");
+    if (sessionStorage.getItem(accessStorageKey) === accessVerifier) {
+      localStorage.setItem(accessStorageKey, accessVerifier);
+      sessionStorage.removeItem(accessStorageKey);
+    }
     const expiredSession = locationEndpoint() && (!localStorage.getItem(writerKey) || Number(localStorage.getItem(sessionExpiryKey)) <= Date.now());
-    accessLocked = audience() === "deelnemer" && (sessionStorage.getItem(accessStorageKey) !== accessVerifier || !namePattern.test(writerName() || "") || expiredSession);
+    accessLocked = audience() === "deelnemer" && (localStorage.getItem(accessStorageKey) !== accessVerifier || !namePattern.test(writerName() || "") || expiredSession);
     document.documentElement.classList.toggle("wcc-access-locked", accessLocked);
     if (!accessLocked) document.documentElement.dataset.wccUnlocked = "true";
     const sharedUrl = new URL(location.href), fragment = new URLSearchParams(sharedUrl.hash.slice(1));
@@ -2077,7 +2081,7 @@ globalThis.WccShell = (() => {
     };
     dialog.showModal();
   }
-  let publishing = false, lastPublish = null;
+  let publishing = false, lastPublish = null, offRouteConsent = null;
   function writerName() {
     try { return localStorage.getItem(nameKey); } catch (error) { return null; }
   }
@@ -2330,6 +2334,22 @@ globalThis.WccShell = (() => {
       const position = simulated ? { coords: { latitude: simulated[0], longitude: simulated[1], accuracy: 0 }, timestamp: Date.now() } : await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve,
         error => reject(new Error("GPS niet beschikbaar: " + error.message)),
         { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }));
+      if (!simulated) {
+        const planner = globalThis.RoutePlanner;
+        const route = sharePosition?.route || courseRoute(planner.prepare(JSON.parse(document.getElementById("embedded-route").textContent)));
+        const gap = planner.project(route, [position.coords.latitude, position.coords.longitude]).gap;
+        if (gap >= 10000) {
+          if (offRouteConsent !== true) {
+            if (!auto || offRouteConsent === null) offRouteConsent = confirm(
+              "Je GPS-positie ligt " + (gap / 1000).toLocaleString("nl-NL", { maximumFractionDigits: 1 }) +
+              " km van de route. Weet je zeker dat je deze positie als strijder wilt delen?");
+            if (!offRouteConsent) {
+              report("Positie niet gedeeld: bevestig je locatie buiten de route via de locatieknop.");
+              return;
+            }
+          }
+        } else offRouteConsent = null;
+      }
       const data = validateLiveLocation({
         name, id: crypto.randomUUID(), latitude: position.coords.latitude, longitude: position.coords.longitude,
         accuracy: position.coords.accuracy, at: Math.floor(position.timestamp / 1000),
@@ -2343,7 +2363,7 @@ globalThis.WccShell = (() => {
       if (!response.ok) {
         if (response.status === 401) {
           localStorage.removeItem(writerKey);
-          sessionStorage.removeItem(accessStorageKey);
+          localStorage.removeItem(accessStorageKey);
           accessLocked = true;
           document.documentElement.classList.add("wcc-access-locked");
           unlockParticipants(() => {});
@@ -2956,7 +2976,7 @@ globalThis.WccShell = (() => {
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="wcc-audience" content="deelnemer">
 <meta name="wcc-location-url" content="https://peterhofstee.duckdns.org/api/wcc/location">
-<meta name="wcc-version" content="c02f79e83cbe">
+<meta name="wcc-version" content="e4184b3353c7">
 </head>
 <body>
   <div id="startup-screen" role="region" aria-label="West Coast Challenge">
@@ -3363,12 +3383,13 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         if (!Number.isFinite(meters) || leg < 4000 || leg > 11000) throw new Error("Een wisselbeurt moet tussen 4 en 11 km liggen.");
         if (route.total - meters < 4000) throw new Error("Na deze wissel blijft minder dan 4 km tot de finish over.");
       }
-      function projectGps(route, point, accuracy) {
+      function projectGps(route, point, accuracy, allowOffRoute = false) {
         if (!Number.isFinite(accuracy) || accuracy < 0) throw new Error("GPS-nauwkeurigheid is ongeldig.");
         const projected = project(route, point);
         const maxGap = Math.max(150, Math.min(500, accuracy * 2));
-        if (projected.gap > maxGap) throw new Error("GPS-positie ligt " + Math.round(projected.gap) + " m van de GPX-route.");
-        return projected;
+        const onRoute = projected.gap <= maxGap;
+        if (!onRoute && !allowOffRoute) throw new Error("GPS-positie ligt " + Math.round(projected.gap) + " m van de GPX-route.");
+        return { ...projected, onRoute };
       }
       function nextTarget(route, previous, interval) {
         const remaining = route.total - previous;
@@ -3837,7 +3858,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
       { title: "Camperduin/Hondsbossche Zeewering · mul zand", from: [52.715, 4.637], to: [52.75, 4.65], source: "officieel", note: "Fietsen is hier vaak onbegonnen werk, ongeacht het getij." },
       { title: "Petten–Julianadorp · zacht zand en vloedrisico", from: [52.765, 4.66], to: [52.89, 4.73], source: "clinic", note: "Houd na Petten rekening met mulle stukken, wind, vermoeidheid en opkomend water." }
     ];
-    let route, places, demoAccesses, allAccesses, projectedAccesses = [], beachSections = [], nearbyLayer, plan = [], overrides = {}, selected = 1, map, routeLayer, initialLayer, switchLayer, accessLayer, positionLayer, meetingLayer, insightLayer, hazards = { segments: [] }, positionMeters = null, positionSource = "tijdsschatting", positionMoment = null, ride = null, request, manual = false;
+    let route, places, demoAccesses, allAccesses, projectedAccesses = [], beachSections = [], nearbyLayer, plan = [], overrides = {}, selected = 1, map, routeLayer, initialLayer, switchLayer, accessLayer, positionLayer, meetingLayer, insightLayer, hazards = { segments: [] }, positionMeters = null, offRouteGps = null, positionSource = "tijdsschatting", positionMoment = null, ride = null, request, manual = false;
     const storageKey = () => "wcc-plan:" + JSON.stringify([route.name, route.points.length, route.points[0], route.points.at(-1), route.total]);
     function status(text, error = false) { $("status").textContent = text; $("status").classList.toggle("error", error); }
     function raceSchedule() {
@@ -4129,14 +4150,18 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
       positionLayer?.clearLayers();
       $("options-list").hidden = true;
       $("show-options").disabled = positionMeters === null;
-      $("show-position").disabled = positionMeters === null || !map;
+      $("show-position").disabled = (positionMeters === null && !offRouteGps) || !map;
       if (positionMeters === null) {
         $("participant-title").textContent = "Jouw plek";
-        $("position-summary").textContent = "Routepunt wordt geladen";
+        $("position-summary").textContent = offRouteGps ? "GPS · buiten de route" : "Routepunt wordt geladen";
         $("position-progress").textContent = "";
         $("dark-key").replaceChildren();
         $("nearest-place").textContent = "";
         $("next-switch").textContent = ""; $("current-leg").textContent = "";
+        if (offRouteGps) {
+          if (map) WccShell.positionMarker(offRouteGps, "Jouw actuele GPS-positie · buiten de route").addTo(positionLayer);
+          WccShell.setSharePosition(route, offRouteGps, WccShell.now());
+        }
         return;
       }
       const state = core.progress(route, plan, positionMeters);
@@ -4175,7 +4200,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
       return positionMeters === null ? [] : beach.upcomingAccesses(route, projectedAccesses, positionMeters);
     }
     function focusPosition() {
-      if (!map || positionMeters === null) return;
+      if (!map) return;
+      if (offRouteGps) { map.setView(offRouteGps, Math.max(12, map.getZoom())); return; }
+      if (positionMeters === null) return;
       WccShell.focusRoutePosition(map, route, positionMeters);
     }
     let mapTouched = false;
@@ -4301,20 +4328,21 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         }
       }
     }
-    function updatePosition(meters, source = "tijdsschatting", instant = null, closeMenu = true) {
-      const state = core.progress(route, plan, meters);
-      positionMeters = state.meters;
+    function updatePosition(meters, source = "tijdsschatting", instant = null, closeMenu = true, gpsPoint = null) {
+      const state = meters === null && source === "GPS" && gpsPoint ? null : core.progress(route, plan, meters);
+      positionMeters = state?.meters ?? null;
+      offRouteGps = state ? null : gpsPoint;
       positionSource = source;
       positionMoment = source === "GPS" ? null : instant;
       $("simulation-info").hidden = source !== "simulatie";
       $("all-accesses").open = false;
       cancelSearch();
-      if (!ride && state.next) selected = state.next.index;
+      if (!ride && state?.next) selected = state.next.index;
       render();
       if (closeMenu && $("menu-dialog").open) $("menu-dialog").close();
       focusPosition();
-      const nearest = core.nearestPlace(state.point, places);
-      status(nearest.name + " · route-km " + km(state.meters));
+      const nearest = core.nearestPlace(offRouteGps || state.point, places);
+      status(offRouteGps ? "" : nearest.name + " · route-km " + km(state.meters));
     }
     function estimatePosition(closeMenu = true) {
       try {
@@ -4384,7 +4412,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     function load(data) {
       const next = WccShell.courseRoute(core.prepare(data));
       core.switches(next, 5000);
-      cancelSearch(); route = next; overrides = {}; selected = 1; positionMeters = null; ride = null;
+      cancelSearch(); route = next; overrides = {}; selected = 1; positionMeters = null; offRouteGps = null; ride = null;
       projectedAccesses = allAccesses.map(access => ({ ...access, projection: core.project(route, access.point) }));
       beachSections = beach.sections(route);
       $("interval").value = 5;
@@ -4552,7 +4580,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     function followGps(closeMenu = false, force = false) {
       if (WccShell.accessLocked()) return;
       if (positionSource !== "GPS") {
-        positionMeters = null; positionMoment = null; positionSource = "GPS";
+        positionMeters = null; offRouteGps = null; positionMoment = null; positionSource = "GPS";
         const schedule = raceSchedule();
         renderPosition(schedule);
         renderOverview(schedule);
@@ -4570,8 +4598,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         gpsBusy = false;
         if (!WccShell.live()) return;
         try {
-          const projected = core.projectGps(route, [coords.latitude, coords.longitude], coords.accuracy);
-          updatePosition(projected.meters, "GPS", null, closeMenu);
+          const point = [coords.latitude, coords.longitude];
+          const projected = core.projectGps(route, point, coords.accuracy, true);
+          updatePosition(projected.onRoute ? projected.meters : null, "GPS", null, closeMenu, point);
         } catch (error) {
           $("position-summary").textContent = "GPS ontvangen · routepositie niet beschikbaar";
           status("GPS ontvangen, maar je positie kan niet aan de route worden gekoppeld: " + error.message);
