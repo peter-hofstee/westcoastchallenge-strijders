@@ -1261,6 +1261,9 @@ html body #status.wcc-notice { display: block; }
 .wcc-check { display: flex; gap: 8px; align-items: center; }
 .wcc-check input { width: auto; }
 .wcc-supporter-label { color: #2e7d32; }
+@keyframes wcc-here-pulse { 50% { stroke-width: 12px; stroke-opacity: .35; } }
+body.wcc-supporter-unasked .wcc-here-marker { animation: wcc-here-pulse 1.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { body.wcc-supporter-unasked .wcc-here-marker { animation: none; } }
 .wcc-position-marker { background: none; border: 0; }
 .wcc-position-pin { display: grid; place-items: center; width: 42px; height: 42px; border: 3px solid var(--cp-accent); border-radius: 50%; background: var(--cp-header-bg); color: var(--cp-header-fg); box-shadow: 0 0 0 5px var(--cp-accent-soft); }
 .wcc-position-pin svg { width: 26px; height: 26px; }
@@ -2096,6 +2099,9 @@ globalThis.WccShell = (() => {
   const supporterSharing = () => { try { return localStorage.getItem(supporterShareKey) === "1" && Boolean(supporterName()); } catch { return false; } };
   function renderSupporterIdentity() {
     const name = supporterName();
+    let unasked = false;
+    try { unasked = audience() === "supporter" && Boolean(locationEndpoint()) && localStorage.getItem(supporterShareKey) === null; } catch { /* geen opslag */ }
+    document.body?.classList?.toggle("wcc-supporter-unasked", unasked);
     for (const node of document.querySelectorAll(".wcc-supporter-name")) {
       node.textContent = !name ? "Positie delen: naam nog niet ingesteld"
         : supporterSharing() ? "Je deelt je laatste positie als " + name : name + " · positie delen staat uit";
@@ -2164,16 +2170,6 @@ globalThis.WccShell = (() => {
   function startSupporterShare() {
     if (supporterStarted || audience() !== "supporter" || !locationEndpoint()) return;
     supporterStarted = true;
-    let tries = 0;
-    // Eerste keer: vraag naam en toestemming zodra geen ander scherm open staat.
-    const ask = () => {
-      let asked;
-      try { asked = localStorage.getItem(supporterShareKey) !== null; } catch { asked = true; }
-      if (asked || ++tries > 20) return;
-      if (document.querySelector("dialog[open]")) { setTimeout(ask, 3000); return; }
-      setupSupporter();
-    };
-    setTimeout(ask, 3000);
     document.addEventListener("visibilitychange", () => shareSupporterLocation());
     setInterval(() => shareSupporterLocation(), 2 * 60 * 1000);
     setTimeout(() => shareSupporterLocation(), 2500);
@@ -2786,7 +2782,7 @@ globalThis.WccShell = (() => {
     icon.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"></path></svg>';
     return icon;
   }
-  return { init, home, now, live: () => Date.now() >= raceDayStart, course, courseStart, courseRoute, courseName, audience, locationEndpoint, readLiveLocation, validateLiveLocation, publishLocation, drawTimeline, personMarker, supporterMarker, supporterName, showOtherPositions, writerName, setCurrentApp, openSection, takeRequestedSection, sharedLocationUrl, parseSharedLocation, setSharePosition, addMapLayers, addZoneBoundary, focusRoutePosition, teamSpeed, setTeamSpeed, speedText, updateTeamPlan, destination, positionMarker, arrivalText, routeUrl, darkIcon, knrmPosts, knrmIcon, knrmMarker };
+  return { init, home, now, live: () => Date.now() >= raceDayStart, course, courseStart, courseRoute, courseName, audience, locationEndpoint, readLiveLocation, validateLiveLocation, publishLocation, drawTimeline, personMarker, supporterMarker, supporterName, setupSupporter, showOtherPositions, writerName, setCurrentApp, openSection, takeRequestedSection, sharedLocationUrl, parseSharedLocation, setSharePosition, addMapLayers, addZoneBoundary, focusRoutePosition, teamSpeed, setTeamSpeed, speedText, updateTeamPlan, destination, positionMarker, arrivalText, routeUrl, darkIcon, knrmPosts, knrmIcon, knrmMarker };
 })();
 </script>
 <link rel="manifest" href="manifest.webmanifest">
@@ -2794,7 +2790,7 @@ globalThis.WccShell = (() => {
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="wcc-audience" content="deelnemer">
 <meta name="wcc-location-url" content="https://peterhofstee.duckdns.org/api/wcc/location">
-<meta name="wcc-version" content="e1c6ed8df72c">
+<meta name="wcc-version" content="1d596353a4ff">
 </head>
 <body>
   <div id="startup-screen" role="region" aria-label="West Coast Challenge">
