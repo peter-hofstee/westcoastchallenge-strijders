@@ -1295,6 +1295,7 @@ header .wcc-about-open { position: static; flex: 0 0 44px; }
 .wcc-onroad-choices { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: stretch; }
 button.wcc-share-location, .start-choices button.wcc-share-location { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; min-height: 44px; padding: 8px; box-sizing: border-box; border: 1px solid var(--cp-whatsapp); border-radius: .625rem; background: var(--cp-whatsapp); color: var(--cp-whatsapp-fg); }
 button.wcc-share-location:hover { background: var(--cp-whatsapp-hover); border-color: var(--cp-whatsapp-hover); }
+.wcc-share-location { display: none !important; }
 button.wcc-publish-location, .start-choices button.wcc-publish-location { background: var(--cp-accent); border-color: var(--cp-accent); color: var(--cp-accent-fg); }
 button.wcc-publish-location:hover { background: var(--cp-accent-hover); border-color: var(--cp-accent-hover); }
 .wcc-share-location svg { width: 22px; height: 22px; flex: none; }
@@ -2170,7 +2171,8 @@ globalThis.WccShell = (() => {
   }
   function personMarker(position) {
     const time = new Intl.DateTimeFormat("nl-NL", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Amsterdam" }).format(new Date(position.at * 1000));
-    const label = (position.name || "Team") + " · " + time;
+    // Oude posities zonder naam komen van Peter.
+    const label = "Positie " + (position.name || "Peter") + " · " + time;
     return L.circleMarker([position.latitude, position.longitude], { radius: 8, color: "#fff", weight: 3, fillColor: "#1565c0", fillOpacity: 1 })
       .bindTooltip(label, { permanent: true, direction: "top", className: "wcc-position-label" });
   }
@@ -2751,7 +2753,7 @@ globalThis.WccShell = (() => {
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="wcc-audience" content="deelnemer">
 <meta name="wcc-location-url" content="https://peterhofstee.duckdns.org/api/wcc/location">
-<meta name="wcc-version" content="4e66eb0a26f0">
+<meta name="wcc-version" content="6bbe39d5ebdb">
 </head>
 <body>
   <div id="startup-screen" role="region" aria-label="West Coast Challenge">
