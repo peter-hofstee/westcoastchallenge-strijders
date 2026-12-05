@@ -1,1 +1,311 @@
-<!doctype html><html lang="nl"><head><meta charset="utf-8"><title>West Coast Challenge</title><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="0;url=https://peter-hofstee.nl/strijders/wedstrijdgids.html"><script>location.replace('https://peter-hofstee.nl/strijders/wedstrijdgids.html'+location.search+location.hash)</script></head><body><a href="https://peter-hofstee.nl/strijders/wedstrijdgids.html">Naar de WCC Strijders-app</a></body></html>
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Wedstrijdgids - West Coast Challenge</title>
+  <script>
+    (() => {
+      const param = new URLSearchParams(window.location.search).get("scoutTheme");
+      const theme =
+        param || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      document.documentElement.setAttribute("data-theme", theme);
+    })();
+  </script>
+  <style>
+    :root {
+      color-scheme: light;
+      --cp-bg: #faf7f2;
+      --cp-bg-elevated: #eef1f0;
+      --cp-surface: #ffffff;
+      --cp-surface-soft: #eef1f0;
+      --cp-border: #d9dcd9;
+      --cp-border-strong: #899491;
+      --cp-text: #0b1418;
+      --cp-text-muted: #4d5b5e;
+      --cp-text-soft: #627174;
+      --cp-accent: #f2620d;
+      --cp-accent-hover: #d95100;
+      --cp-accent-soft: rgba(242, 98, 13, 0.1);
+      --cp-accent-fg: #0b1418;
+      --cp-header-bg: #0b1418;
+      --cp-header-fg: #eef1f0;
+      --cp-success: #16a34a;
+      --cp-danger: #dc2626;
+      --cp-warning: #f59e0b;
+      --cp-link: #0b1418;
+      --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.12);
+      --cp-overlay: rgba(255, 255, 255, 0.8);
+      --cp-panel: rgba(255, 255, 255, 0.86);
+      --cp-panel-strong: rgba(255, 255, 255, 0.96);
+      --cp-sheen: rgba(255, 255, 255, 0.55);
+      --cp-highlight: rgba(242, 98, 13, 0.12);
+    }
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --cp-bg: #0b1418;
+      --cp-bg-elevated: #142228;
+      --cp-surface: #18282e;
+      --cp-surface-soft: #21343b;
+      --cp-border: #364b51;
+      --cp-border-strong: #71898d;
+      --cp-text: #eef1f0;
+      --cp-text-muted: #b8c5c5;
+      --cp-text-soft: #a8b9ba;
+      --cp-accent: #f2620d;
+      --cp-accent-hover: #ff7c2e;
+      --cp-accent-soft: rgba(242, 98, 13, 0.16);
+      --cp-accent-fg: #0b1418;
+      --cp-success: #4ade80;
+      --cp-danger: #f87171;
+      --cp-warning: #fbbf24;
+      --cp-link: #eef1f0;
+      --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.32);
+      --cp-overlay: rgba(41, 41, 41, 0.88);
+      --cp-panel: rgba(41, 41, 41, 0.72);
+      --cp-panel-strong: rgba(41, 41, 41, 0.96);
+      --cp-sheen: rgba(255, 255, 255, 0.04);
+      --cp-highlight: rgba(242, 98, 13, 0.16);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--cp-bg);
+      color: var(--cp-text);
+      font: 14px/1.5 "Archivo", "Segoe UI", Aptos, Calibri, sans-serif;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding: 12px 28px;
+      background: var(--cp-header-bg);
+      color: var(--cp-header-fg);
+    }
+    h1 {
+      margin: 0;
+      font: 400 clamp(20px, 3vw, 28px)/1.1 "Archivo Black", "Segoe UI", sans-serif;
+      letter-spacing: -.02em;
+      text-transform: uppercase;
+    }
+    h2 {
+      margin: 0 0 8px;
+      font: 600 22px/1.2 "Oswald", "Arial Narrow", "Segoe UI", sans-serif;
+      letter-spacing: .02em;
+      text-transform: uppercase;
+    }
+    header p { margin: 4px 0 0; color: var(--cp-header-fg); }
+    header nav { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+    header nav > a:not(.button-link) {
+      color: var(--cp-header-fg);
+      font: 600 14px "Oswald", "Arial Narrow", sans-serif;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      text-underline-offset: 5px;
+    }
+    .button-link {
+      display: inline-block;
+      min-height: 44px;
+      padding: 11px 12px;
+      border: 1px solid var(--cp-accent);
+      background: var(--cp-accent);
+      color: var(--cp-accent-fg);
+      font: 600 14px "Oswald", "Arial Narrow", sans-serif;
+      letter-spacing: .04em;
+      text-transform: uppercase;
+      text-decoration: none;
+    }
+    .button-link:hover { background: var(--cp-accent-hover); border-color: var(--cp-accent-hover); }
+    .route-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 28px;
+      padding: 10px 28px;
+      background: var(--cp-accent);
+      color: var(--cp-accent-fg);
+      font: 600 14px "Oswald", "Arial Narrow", sans-serif;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+    main { width: min(980px, calc(100% - 56px)); margin: 24px auto 40px; }
+    .intro, .wiki-section {
+      border: 1px solid var(--cp-border);
+      border-radius: 0;
+      background: var(--cp-surface);
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+    p { margin: 12px 0; }
+    .muted, small { color: var(--cp-text-muted); }
+    label { display: grid; gap: 6px; margin-top: 16px; font-size: 13px; }
+    input {
+      width: 100%;
+      min-height: 44px;
+      padding: 11px 12px;
+      border: 1px solid var(--cp-border-strong);
+      background: var(--cp-surface);
+      color: var(--cp-text);
+      font: inherit;
+    }
+    :focus-visible { outline: 3px solid var(--cp-accent); outline-offset: 2px; }
+    .wiki-section { border-top: 3px solid var(--cp-text); padding: 0 20px; }
+    .wiki-section:nth-of-type(3n + 1) { border-top-color: var(--cp-accent); }
+    .wiki-section summary {
+      cursor: pointer;
+      min-height: 48px;
+      padding: 14px 0;
+      color: var(--cp-text);
+      font: 600 15px/1.3 "Oswald", "Arial Narrow", sans-serif;
+      letter-spacing: .04em;
+      text-transform: uppercase;
+    }
+    .wiki-section[hidden] { display: none; }
+    .wiki-section p:last-child, .wiki-section ul:last-child { margin-bottom: 18px; }
+    .wiki-section ul { padding-left: 24px; }
+    .no-results { padding: 12px 0; }
+    footer {
+      padding: 24px 28px;
+      background: var(--cp-header-bg);
+      color: var(--cp-header-fg);
+      font-size: 12px;
+      line-height: 1.7;
+    }
+    footer a { color: var(--cp-accent); text-underline-offset: 3px; }
+    @media (max-width: 600px) {
+      header { gap: 10px; padding: 10px 16px; }
+      header h1 { font-size: 20px; }
+      header p { font-size: 12px; }
+      header nav { width: 100%; justify-content: space-between; gap: 6px 10px; }
+      header nav > a:not(.button-link) { font-size: 11px; }
+      .button-link { padding: 8px 10px; font-size: 12px; }
+      .route-strip { display: none; }
+      main { width: 100%; margin: 12px 0 24px; padding: 0 16px; }
+      .intro, .wiki-section { padding-left: 14px; padding-right: 14px; }
+      .wiki-section { padding-top: 0; padding-bottom: 0; }
+      .wiki-section summary { min-height: 48px; padding: 13px 0; }
+      .wiki-section ul { padding-left: 20px; }
+      footer { padding: 20px 16px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>West Coast Challenge</h1>
+      <p>Wedstrijdgids &amp; praktische wiki</p>
+    </div>
+    <nav aria-label="Hoofdnavigatie">
+      <a class="button-link" href="index.html">Terug naar de kaartplanner</a>
+      <a href="strandknelpunten.html">Strandknelpunten</a>
+      <a href="https://www.westcoastchallenge.nl/" target="_blank" rel="noopener">Evenementwebsite</a>
+    </nav>
+  </header>
+  <div class="route-strip"><span>Hoek van Holland - Den Helder</span><span>Run / Bike / Run</span><span>Wedstrijdgids</span></div>
+  <main>
+    <section class="intro">
+      <h2>Naslagwerk voor onderweg</h2>
+      <p class="muted">Praktische wiki voor tijdens de West Coast Challenge. De gids combineert de officiële parcours-, tips- en reglementpagina's met de aangeleverde clinic-transcriptie. Bij verschillen zijn de officiële evenementinformatie en de laatste briefing leidend.</p>
+      <label for="guide-search">Zoek in de gids
+        <input id="guide-search" type="search" placeholder="Bijvoorbeeld hoogwater, fiets of IJmuiden">
+      </label>
+    </section>
+    <section id="guide-sections" aria-label="Gidsonderwerpen">
+      <details class="wiki-section">
+        <summary>Afstanden, start en tijdslimieten</summary>
+        <p>Volgens de clinic start de hele afstand (circa 130 km) om 04:30 bij KNRM Hoek van Holland, Stationsweg 25. De halve afstand (circa 62-65 km) start om 11:00 bij strandpaviljoen Sea You in Wijk aan Zee; deelnemers zijn welkom vanaf ongeveer 09:30. Controleer adres, ingang en locatie in de definitieve deelnemersinformatie.</p>
+        <ul>
+          <li>Officiële limiet na de overtocht bij Velsen-Noord/IJmuiden: 12:30.</li>
+          <li>Officiële limiet bij Petten: 16:30.</li>
+          <li>Uiterste finish Den Helder: 20:00.</li>
+          <li>Genoemde uitwijkdatum: zaterdag 16 januari 2027. De hele wedstrijd gaat zuid naar noord.</li>
+        </ul>
+      </details>
+      <details class="wiki-section">
+        <summary>Wedstrijdregels &amp; samen wisselen</summary>
+        <ul>
+          <li>In een duo loopt één teamlid en fietst de ander; volgens het officiële reglement wissel je naar eigen inzicht. De officiële tip beschrijft dat de fietser ongeveer 500 m vooruit rijdt, afstapt en zich klaarmaakt. De clinic-transcriptie waarschuwt juist voor een vliegende wissel. Bevestig bij de organisatie hoe de feitelijke overdracht en het startnummer moeten verlopen.</li>
+          <li>De loper blijft op het strand of de door de organisatie aangegeven route. De fietser mag een andere route nemen, bijvoorbeeld om zwaar strand te vermijden; wijk niet zelf af met de loper.</li>
+          <li>Volg aanwijzingen van KNRM en hulpdiensten, neem afval mee en meld uitvallen altijd expliciet bij de organisatie.</li>
+          <li>Beide teamleden houden hun eigen telefoon bij zich. Vertrouw niet alleen op GPS-afstanden; maak ook een afspraak voor geen bereik of elkaar kwijtraken.</li>
+        </ul>
+      </details>
+      <details class="wiki-section">
+        <summary>Getij, zand en donker</summary>
+        <p>De officiële parcoursinformatie toont voor Hoek van Holland op 12 december hoogwater om 04:32 (+112 cm), laagwater om 09:50 (-61 cm) en hoogwater om 16:48 (+129 cm). De site waarschuwt dat vloed je op het mulle zand drukt. De waterstand voor andere plaatsen wordt hier alleen als benaderde Hoek-referentie getoond; die vervangt geen lokale meting of voorspelling. De clinic noemt daarnaast mogelijk opnieuw hoogwater rond 18:00 bij Julianadorp.</p>
+        <p>Hoogwater kan het strand smaller en mul maken en de fiets dwingen eerder van het strand af te gaan. Zandopspuitingen, geulen, muien, afwateringen, strandafslag en strekdammen kunnen plaatselijk extra zwaar of onveilig zijn. Volg de officiële route en lokale veiligheidsinstructies; steek geen onbekende waterpassage over.</p>
+        <p>De start en eerste uren zijn donker. Fietsverlichting voor en achter is verplicht volgens de clinic; neem een goede hoofdlamp met reserveaccu mee. De kaart toont berekende zonsopkomst en zonsondergang, maar geen schemering, bewolking of actuele verlichting.</p>
+      </details>
+      <details class="wiki-section">
+        <summary>Parcours: zuid naar noord</summary>
+        <ul>
+          <li><strong>Hoek van Holland en Ter Heijde/Zandmotor:</strong> de officiële route noemt de eerste uren donker en ongeveer vijf kilometer strand bij de Zandmotor waar fietsen vrijwel onmogelijk is, ongeacht het getij. De officiële tip is: volg de aangegeven route, blijf als loper waar voorgeschreven langs de duinen en gebruik als fietser het fietspad. Hoogwater rond de start maakt het extra relevant.</li>
+          <li><strong>Scheveningen:</strong> de officiële route gaat circa 200 m vóór het havenhoofd van het strand af, via Houtrustweg om de haven en bij de boulevard terug. Let op: de transcriptie waarschuwt dat een verkeerde havenarm veel tijd kost.</li>
+          <li><strong>Katwijk, Noordwijk en Zandvoort:</strong> de officiële routebeschrijving noemt dit strandtraject tot IJmuiden doorgaans probleemloos. De transcriptie noemt bij de uitwatering van Katwijk een omweg over de dam, niet door het water; volg de actuele routekaart.</li>
+          <li><strong>Noordwijk:</strong> de clinic noemt hier een vaste KNRM-verzorgingspost.</li>
+          <li><strong>Parnassia-IJmuiden:</strong> zand kan fietsen lastig maken; een fietser kan een lange omweg door de duinen nodig hebben. Verifieer de bootlocatie en het herenigingspunt.</li>
+          <li><strong>IJmuiden-Wijk aan Zee:</strong> KNRM-boten kunnen door een reddingsactie ontbreken. Volg bemanningsinstructies; de in de clinic genoemde alternatieve omweg is niet geverifieerd.</li>
+          <li><strong>Camperduin/Hondsbossche Zeewering:</strong> de officiële site noemt mul zand dat vaak onfietsbaar is, ongeacht het getij. De transcriptie noemt ook de lagune en waterafvoer als mogelijke hindernis.</li>
+          <li><strong>Petten en noordwaarts:</strong> Petten ligt volgens de officiële route op km 110 met limiet 16:30; daarna volgen nog circa 20 km strand. De transcriptie waarschuwt voor wind, mul zand, opkomend water en beperkt mobiel bereik. Bestudeer de laatste vijf kilometer over de dijk naar Den Helder.</li>
+        </ul>
+      </details>
+      <details class="wiki-section">
+        <summary>Fiets, kleding en materiaal</summary>
+        <ul>
+          <li>Test remmen, versnellingen, ketting, brede strandbanden, bandenspanning en verlichting vooraf ook op zand. Neem pomp, passende reserveband/reparatieset, bandenlichters en multitool mee; de KNRM-voertuigen zijn geen fietsenmakers.</li>
+          <li>Kleed je in lagen: lopen warmt op, fietsen en wachten koelen snel af. Neem wind-/regenbescherming, muts, handschoenen en waterdicht verpakte droge kleding mee.</li>
+          <li>Een hoofdlamp, reserveaccu, opgeladen telefoon en powerbank zijn belangrijk; kou verkort de accuduur. Houd telefoons bereikbaar op het lichaam.</li>
+          <li>Test schoenen en sokken op strandzand. Er is geen universeel beste profiel; extra schoenen werden in de clinic afgeraden, reservesokken kunnen nuttig zijn.</li>
+        </ul>
+      </details>
+      <details class="wiki-section">
+        <summary>Voeding, posten en verzorging</summary>
+        <p>De officiële <a href="https://www.westcoastchallenge.nl/parcours" target="_blank" rel="noopener">parcours-pagina</a> zegt dat de route langs twaalf KNRM-kuststations komt. De aangeleverde transcriptie zegt tien. Geen van beide bronnen somt alle stations volledig op. De kaart toont daarom alleen locaties die als start, finish, vaste post of overtocht expliciet in de bronnen terugkomen; het zijn niet alle kuststations.</p>
+        <p>Water, sportdrank en eenvoudige snacks kunnen beschikbaar zijn; mobiele KNRM-trucks en specifieke producten zijn niet gegarandeerd. Reken niet op gels of een vast sportdrankmerk.</p>
+        <p>Neem vertrouwde eigen voeding mee, oefen je inname vooraf en plan ook de stukken tussen posten. Eet en drink regelmatig, ook op de fiets en bij kou. Neem verpakkingen mee tot een afvalbak. Eigen supporters mogen verzorging aanbieden.</p>
+      </details>
+      <details class="wiki-section">
+        <summary>Tracking, pech en noodsituaties</summary>
+        <p>De clinic noemt KNRM-telefoontracking en aparte functies voor assistentie en noodgeval; volg de uiteindelijke installatie- en gebruiksinstructies. Gewone fietspech is geen noodgeval: gebruik de noodknop niet voor een kapotte ketting. Het telefoonnummer van de wedstrijdcontactpersoon ontbreekt in de transcriptie; vraag het officiële nummer aan de organisatie en sla het vooraf op.</p>
+        <p>Bij direct gevaar: volg de officiële noodprocedure en instructies van hulpdiensten. Bij uitval meld je je altijd af. Mobiel bereik kan in het noordelijke deel beperkt zijn; spreek vooraf af wat je doet als bellen of berichten niet lukt.</p>
+      </details>
+      <details class="wiki-section">
+        <summary>Vervoer, overnachting en uitval</summary>
+        <p>Het is een enkele reis. Overnachting, vervoer naar de start, terugreis en vervoer bij voortijdig stoppen moet je zelf regelen; volgens de clinic is er geen algemene pendelbus voor uitvallers. Er wordt bagage naar Den Helder vervoerd, maar de transcriptie is tegenstrijdig over één tas per deelnemer of per team: bevestig dit. Neem warme droge kleding, handdoek en spullen voor na de finish mee.</p>
+      </details>
+      <details class="wiki-section">
+        <summary>Wat moet je nog officieel controleren?</summary>
+        <ul>
+          <li>Actuele getijdentabel, weersbesluit, parcours en eventuele routewijzigingen.</li>
+          <li>Definitieve startadressen, detailkaarten/GPX en procedure als de IJmuiden-boot niet vaart.</li>
+          <li>KNRM-trackingapp, contactnummer voor gewone pech, assistentie- en noodprocedure.</li>
+          <li>Bagageregel, verzorgingsaanbod en exacte datum/tijd van de laatste briefing.</li>
+        </ul>
+        <p>Deze gids is een samenvatting van een automatische transcriptie met mogelijke herkenningsfouten; ervaringsadviezen zijn geen officiële regels. Definitieve organisatie-informatie en veiligheidsaanwijzingen gaan altijd voor.</p>
+      </details>
+    </section>
+    <p id="guide-no-results" class="muted no-results" hidden>Geen gidsartikelen gevonden.</p>
+    <p class="muted">Bronnen: <a href="https://www.westcoastchallenge.nl/parcours" target="_blank" rel="noopener">parcours</a>, <a href="https://www.westcoastchallenge.nl/tips" target="_blank" rel="noopener">tips &amp; training</a> en <a href="https://www.westcoastchallenge.nl/reglement" target="_blank" rel="noopener">reglement</a>.</p>
+  </main>
+  <footer>
+    Dit is een persoonlijke naslaggids, geen officiële evenementinformatie. Controleer de actuele deelnemersbriefing en veiligheidsinstructies.
+  </footer>
+  <script>
+    const search = document.querySelector("#guide-search");
+    const sections = Array.from(document.querySelectorAll("#guide-sections .wiki-section"));
+    const noResults = document.querySelector("#guide-no-results");
+    search.addEventListener("input", () => {
+      const query = search.value.trim().toLocaleLowerCase("nl");
+      let visible = 0;
+      for (const section of sections) {
+        const matches = !query || section.textContent.toLocaleLowerCase("nl").includes(query);
+        section.hidden = !matches;
+        if (query && matches) section.open = true;
+        visible += Number(matches);
+      }
+      noResults.hidden = !query || visible > 0;
+    });
+  </script>
+</body>
+</html>

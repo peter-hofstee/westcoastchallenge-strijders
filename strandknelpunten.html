@@ -1375,6 +1375,9 @@ html[data-wcc-app="wisselplanner"] #menu-panel .card { border: 0; padding: 0; ma
 .wcc-home-time button { min-height: 32px; margin-left: 6px; padding: 2px 10px; border: 1px solid var(--cp-border); border-radius: 999px; background: var(--cp-surface); color: var(--cp-text); font: inherit; font-weight: 600; }
 .wcc-map-expander button { display: grid; place-items: center; width: 44px; height: 44px; padding: 8px; border: 1px solid var(--cp-border); border-radius: 10px; background: var(--cp-surface); color: var(--cp-text); }
 .wcc-map-expander svg { width: 24px; height: 24px; }
+.wcc-map-refresh { border: 0; background: none; box-shadow: none; }
+.wcc-map-refresh button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; font-size: 26px; line-height: 1; border: 1px solid var(--cp-border); border-radius: 10px; background: var(--cp-surface); color: var(--cp-text); }
+.wcc-map-refresh button:disabled { opacity: .5; }
 body.wcc-map-expanded-page { overflow: hidden; }
 .leaflet-container.wcc-map-expanded { position: fixed !important; inset: 0 !important; z-index: 3000; width: 100vw !important; height: 100vh !important; height: 100dvh !important; min-height: 0 !important; max-height: none !important; margin: 0 !important; border: 0 !important; border-radius: 0 !important; }
 .wcc-map-expanded .leaflet-top { top: env(safe-area-inset-top, 0px); }
@@ -1920,7 +1923,6 @@ globalThis.WccShell = (() => {
       handleInvite();
       startAutoPublish();
     });
-    startSupporterShare();
   }
   // Strijders: zolang het scherm open is wordt de positie automatisch doorgegeven (bij openen en daarna elke 5 minuten).
   let lastAuto = 0, autoStarted = false;
@@ -2119,39 +2121,28 @@ globalThis.WccShell = (() => {
       notify("Alle gemelde posities zijn gewist.");
     } catch (error) { notify(error.message); }
   }
-  // Supporters: naam en deelvoorkeur blijven op de telefoon; alleen de laatste positie gaat zonder sleutel naar de server.
-  const supporterNameKey = "wcc-supporter-name-v1", supporterShareKey = "wcc-supporter-share-v1";
-  const supporterName = () => { try { return participantIdentity() ? writerName() : localStorage.getItem(supporterNameKey); } catch { return null; } };
-  const supporterSharing = () => { try { return participantIdentity() ? participantSharing() : localStorage.getItem(supporterShareKey) === "1" && Boolean(supporterName()); } catch { return false; } };
+  // Supporters share nothing: they only see their own position on their own phone and never give a name.
+  const supporterName = () => { try { return participantIdentity() ? writerName() : null; } catch { return null; } };
+  const supporterSharing = () => { try { return participantIdentity() ? participantSharing() : false; } catch { return false; } };
   let supporterStatus = null;
   function setSupporterStatus(status) { supporterStatus = status; renderSupporterIdentity(); }
   function renderSupporterIdentity() {
     const name = supporterName();
-    let unasked = false;
-    try { unasked = audience() === "supporter" && Boolean(locationEndpoint()) && !participantIdentity() && localStorage.getItem(supporterShareKey) === null; } catch { /* geen opslag */ }
-    document.body?.classList?.toggle("wcc-supporter-unasked", unasked);
-    let idle = false;
-    try { idle = audience() === "supporter" && Boolean(locationEndpoint()) && !supporterSharing(); } catch { /* geen opslag */ }
-    document.body?.classList?.toggle("wcc-supporter-idle", idle);
+    document.body?.classList?.toggle("wcc-supporter-unasked", false);
+    document.body?.classList?.toggle("wcc-supporter-idle", false);
     const participant = participantIdentity();
     for (const node of document.querySelectorAll(".wcc-supporter-participant")) node.hidden = participant;
-    for (const node of document.querySelectorAll(".wcc-supporter-change")) node.textContent = participant
-      ? participantSharing() ? "Wijzig strijdersnaam" : "Opnieuw aanmelden als strijder"
-      : supporterSharing() ? "Naam of delen wijzigen" : "📍 Deel mijn positie";
+    for (const node of document.querySelectorAll(".wcc-supporter-change")) {
+      node.hidden = !participant;
+      node.textContent = participantSharing() ? "Wijzig strijdersnaam" : "Opnieuw aanmelden als strijder";
+    }
     for (const node of document.querySelectorAll(".wcc-supporter-name")) {
       node.textContent = participant ? participantSharing() ? "Je deelt je teampositie als strijder " + name + "." + publishStatusText()
         : name + ", je strijdersaanmelding is verlopen. Meld je opnieuw aan om je teampositie te delen."
-        : supporterSharing() ? "Je deelt je laatste positie als " + name + "."
-        : name ? name + ", je positie delen staat uit."
-        : "Laat andere supporters zien waar je bent, en zie waar zij zijn. Alleen je naam, laatste positie en tijd.";
+        : "Je eigen positie zie je alleen zelf; die wordt niet gedeeld of opgeslagen.";
     }
-    const mine = supporterSharing() && supporterStatus && isToday(supporterStatus.at) ? supporterStatus : null;
-    for (const node of document.querySelectorAll(".wcc-supporter-last")) {
-      node.textContent = mine ? "Laatst gedeeld: " + (mine.place ? "bij " + mine.place + " · " : "") + new Intl.DateTimeFormat("nl-NL", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Amsterdam" }).format(new Date(mine.at * 1000)) : "";
-      node.hidden = !mine;
-    }
+    for (const node of document.querySelectorAll(".wcc-supporter-last")) { node.textContent = ""; node.hidden = true; }
   }
-  let supporterScrollY = 0;
   function setupParticipant() {
     for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
     accessLocked = true;
@@ -2164,112 +2155,82 @@ globalThis.WccShell = (() => {
     if (participantIdentity()) {
       if (participantSharing()) { setupWriter(); return; }
       setupParticipant();
-      return;
     }
-    let dialog = document.getElementById("wcc-supporter");
-    if (!dialog) {
-      dialog = document.createElement("dialog");
-      dialog.id = "wcc-supporter";
-      dialog.setAttribute("aria-labelledby", "wcc-supporter-title");
-      dialog.innerHTML = '<div class="dialog-header"><h2 id="wcc-supporter-title">Jouw positie delen</h2><form method="dialog"><button id="wcc-supporter-close">Nu niet</button></form></div>' +
-        '<p>Ben je in de buurt en wil je ook je laatste locatie delen met de andere supporters? Alleen je naam, je laatste positie en het tijdstip worden getoond, en je ziet dan ook die van hen. Alleen posities van vandaag worden getoond; elke Nederlandse kalenderdag begint opnieuw. Je kunt dit altijd aanpassen of uitzetten via het menu (Wijzig naam of delen).</p>' +
-        '<form id="wcc-supporter-form"><label>Jouw naam <input id="wcc-supporter-name" type="text" autocomplete="off" maxlength="20"></label>' +
-        '<label class="wcc-check"><input id="wcc-supporter-share" type="checkbox"> Deel mijn laatste locatie met alle supporters</label>' +
-        '<p id="wcc-supporter-error" role="alert"></p><button type="submit">Bewaar</button></form>';
-      document.body.append(dialog);
-      // The keyboard and focus can leave the page scrolled out of place; put it back when the dialog closes.
-      dialog.addEventListener("close", () => {
-        if (typeof scrollTo !== "function" || typeof requestAnimationFrame !== "function") return;
-        const y = supporterScrollY;
-        requestAnimationFrame(() => { document.activeElement?.blur?.(); scrollTo(0, y); setTimeout(() => scrollTo(0, y), 250); });
-      });
-      dialog.querySelector("#wcc-supporter-close").onclick = () => {
-        try { if (localStorage.getItem(supporterShareKey) === null) localStorage.setItem(supporterShareKey, "0"); } catch { /* volgende keer opnieuw vragen */ }
-        renderSupporterIdentity();
-      };
-      dialog.querySelector("#wcc-supporter-form").onsubmit = event => {
-        event.preventDefault();
-        const name = dialog.querySelector("#wcc-supporter-name").value.trim(), share = dialog.querySelector("#wcc-supporter-share").checked;
-        try {
-          if (share && !namePattern.test(name)) throw new Error("Gebruik een naam van 1 tot 20 letters of cijfers.");
-          if (name && !namePattern.test(name)) throw new Error("Gebruik een naam van 1 tot 20 letters of cijfers.");
-          if (name) localStorage.setItem(supporterNameKey, name);
-          localStorage.setItem(supporterShareKey, share ? "1" : "0");
-          dialog.close();
-          renderSupporterIdentity();
-          if (share) { lastSupporterShare = 0; shareSupporterLocation({ force: true }); }
-        } catch (error) { dialog.querySelector("#wcc-supporter-error").textContent = error.message; }
-      };
-    }
-    dialog.querySelector("#wcc-supporter-name").value = supporterName() || "";
-    dialog.querySelector("#wcc-supporter-share").checked = supporterSharing() || !supporterName();
-    dialog.querySelector("#wcc-supporter-error").textContent = "";
-    document.getElementById("wcc-supporter-invite")?.remove();
-    supporterScrollY = typeof scrollY === "number" ? scrollY : 0;
-    dialog.showModal();
-  }
-  let lastSupporterShare = 0, supporterBusy = false;
-  async function shareSupporterLocation({ force = false } = {}) {
-    if (participantIdentity() || supporterBusy || !supporterSharing() || !locationEndpoint() || !navigator.geolocation) return;
-    if (!force && (document.visibilityState === "hidden" || Date.now() - lastSupporterShare < 25000)) return;
-    supporterBusy = true;
-    lastSupporterShare = Date.now();
-    try {
-      const position = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject,
-        { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 }));
-      const data = validateLiveLocation({
-        name: supporterName(), role: "supporter", id: crypto.randomUUID(), latitude: position.coords.latitude,
-        longitude: position.coords.longitude, accuracy: position.coords.accuracy, at: Math.floor(position.timestamp / 1000),
-        course: course().id, speed: 10
-      });
-      const response = await fetch(locationEndpoint(), {
-        method: "POST", credentials: "omit", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data), signal: AbortSignal.timeout(20000)
-      });
-      if (!response.ok && response.status !== 409 && response.status !== 429) throw new Error("HTTP " + response.status);
-      document.dispatchEvent(new Event("wcc-supporter-shared"));
-    } catch (error) {
-      console.warn("Supporterpositie delen mislukt: " + (error.message || error));
-    } finally { supporterBusy = false; }
-  }
-  let supporterStarted = false;
-  function startSupporterShare() {
-    if (supporterStarted || participantIdentity() || audience() !== "supporter" || !locationEndpoint()) return;
-    supporterStarted = true;
-    document.addEventListener("visibilitychange", () => shareSupporterLocation());
-    // Zachte uitnodiging (geen modaal scherm) zolang er nog geen keuze is gemaakt.
-    let tries = 0;
-    const invite = () => {
-      if (!document.body.classList.contains("wcc-supporter-unasked") || document.getElementById("wcc-supporter-invite") || ++tries > 20) return;
-      if (document.querySelector("dialog[open]") || document.body.classList.contains("wcc-splash")) { setTimeout(invite, 3000); return; }
-      const box = document.createElement("div"); box.id = "wcc-supporter-invite"; box.setAttribute("role", "region"); box.setAttribute("aria-label", "Positie delen");
-      const text = document.createElement("span"); text.textContent = "📍 Ben je in de buurt? Deel je positie met de strijders en andere supporters.";
-      const yes = document.createElement("button"); yes.type = "button"; yes.className = "wcc-cta"; yes.textContent = "Delen";
-      const no = document.createElement("button"); no.type = "button"; no.textContent = "Nu niet";
-      yes.onclick = () => { box.remove(); setupSupporter(); };
-      no.onclick = () => { box.remove(); try { localStorage.setItem(supporterShareKey, "0"); } catch { /* volgende keer opnieuw */ } renderSupporterIdentity(); };
-      box.append(text, yes, no);
-      document.body.append(box);
-    };
-    setTimeout(invite, 4000);
-    setInterval(() => shareSupporterLocation(), 30000);
-    setTimeout(() => shareSupporterLocation(), 2500);
   }
   function supporterMarker(position) {
     const time = new Intl.DateTimeFormat("nl-NL", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Amsterdam" }).format(new Date(position.at * 1000));
     return L.circleMarker([position.latitude, position.longitude], { radius: 6, color: "#fff", weight: 2, fillColor: "#2e7d32", fillOpacity: 1 })
       .bindTooltip((position.name || "Supporter") + " · " + time, { permanent: true, direction: "bottom", className: "wcc-position-label wcc-supporter-label" });
   }
+  // Automatic phone tracking (OwnTracks via HA) is read from a public, read-only relay with only today's points of the two runners.
+  const relayUrl = "https://wcc-live-relay.peter-hofstee.workers.dev/live";
+  const relayNames = { peter: "Peter", lennart: "Lennart" };
+  let relayCache = { at: 0, promise: null };
+  function readRelay() {
+    if (Date.now() - relayCache.at > 10000) {
+      relayCache = {
+        at: Date.now(),
+        promise: fetch(relayUrl, { credentials: "omit", signal: AbortSignal.timeout(10000) })
+          .then(response => { if (!response.ok) throw new Error("HTTP " + response.status); return response.json(); })
+          .catch(() => null)
+      };
+    }
+    return relayCache.promise;
+  }
+  // Relay points as team positions, so they follow the same route as positions that are published by hand.
+  async function relayPositions(fallbackSpeed) {
+    const data = await readRelay();
+    const result = [];
+    for (const [key, name] of Object.entries(relayNames)) {
+      const last = data?.people?.[key]?.last;
+      if (!Array.isArray(last)) continue;
+      const at = Math.floor(last[0] / 1000);
+      if (!isToday(at) || at * 1000 > Date.now() + 120000) continue;
+      result.push({
+        id: "relay-" + key + "-" + at, name, latitude: last[1], longitude: last[2], accuracy: Math.min(Math.max(last[3] || 0, 0), 10000),
+        at, course: course().id, speed: validSpeed(fallbackSpeed) ? fallbackSpeed : teamSpeed(6)
+      });
+    }
+    return result;
+  }
+  // Today's track of Peter and Lennart as a line; refreshed while the page is visible.
+  function showRelayTracks(map) {
+    const layer = L.layerGroup().addTo(map);
+    const refresh = async (force) => {
+      if (document.hidden && force !== true) return;
+      const data = await readRelay();
+      if (!data?.people) return;
+      layer.clearLayers();
+      for (const [key, name] of Object.entries(relayNames)) {
+        const points = (data.people[key]?.track || []).filter(p => Array.isArray(p) && isToday(Math.floor(p[0] / 1000)) && Number.isFinite(p[1]) && Number.isFinite(p[2]));
+        if (points.length > 1) L.polyline(points.map(p => [p[1], p[2]]), { color: runnerColor(name), weight: 4, opacity: .75, interactive: false }).addTo(layer);
+      }
+    };
+    refresh(true);
+    setInterval(refresh, 30000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+    return layer;
+  }
   async function readLiveLocation() {
     const endpoint = locationEndpoint();
     if (!endpoint) throw new Error("Locatieopslag is niet ingesteld.");
-    const response = await fetch(endpoint, { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(15000) });
+    const [response, relay] = await Promise.all([
+      fetch(endpoint, { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(15000) }),
+      relayPositions()
+    ]);
     if (!response.ok) throw new Error("Locatie ophalen mislukt (HTTP " + response.status + ").");
     const data = await response.json();
-    if (data === null) { lastReceivedPositions = []; return null; }
-    const newest = validateLiveLocation(data);
+    if (data === null && !relay.length) { lastReceivedPositions = []; return null; }
+    const newest = data === null ? null : validateLiveLocation(data);
     // Older servers return one position; newer ones add everybody's latest position.
-    const all = (Array.isArray(data.positions) ? data.positions.map(validateLiveLocation) : [newest]).filter(item => isToday(item.at));
+    const stored = data === null ? [] : (Array.isArray(data.positions) ? data.positions.map(validateLiveLocation) : [newest]).filter(item => isToday(item.at) && item.role !== "supporter");
+    const speed = newest?.speed ?? teamSpeed(6);
+    const all = [...stored];
+    for (const item of relay) {
+      const index = all.findIndex(entry => entry.role !== "supporter" && (entry.name || "Peter").toLowerCase() === item.name.toLowerCase());
+      if (index === -1) all.push({ ...item, speed });
+      else if (item.at > all[index].at) all[index] = { ...item, speed };
+    }
     lastReceivedPositions = all;
     const team = all.filter(item => item.role !== "supporter").sort((a, b) => b.at - a.at);
     if (!team.length) return null;
@@ -2290,27 +2251,56 @@ globalThis.WccShell = (() => {
     }
     return data;
   }
-  function personMarker(position) {
+  function personMarker(position, direction = "top") {
     const time = new Intl.DateTimeFormat("nl-NL", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Amsterdam" }).format(new Date(position.at * 1000));
     // Oude posities zonder naam komen van Peter.
     const stale = Date.now() - position.at * 1000 > 30 * 60000;
     const label = (position.simulated_at ? "Simulatie " : "Positie ") + (position.name || "Peter") + " · " + time + (stale ? " · oud" : "");
     return L.circleMarker([position.latitude, position.longitude], { radius: 8, color: "#fff", weight: 3, fillColor: runnerColor(position.name), fillOpacity: stale ? .45 : 1,
       className: position.name && position.name.toLowerCase() === writerName()?.toLowerCase() ? "wcc-own-team-marker" : "" })
-      .bindTooltip(label, { permanent: true, direction: "top", className: "wcc-position-label" + (stale ? " wcc-stale-label" : "") });
+      .bindTooltip(label, { permanent: true, direction, className: "wcc-position-label" + (stale ? " wcc-stale-label" : "") });
   }
   // Peter blauw, Lennart magenta; groen blijft voor supporters.
   function runnerColor(name) { return /^lennart$/i.test(name || "") ? "#c2185b" : "#1565c0"; }
+  // Refresh button on the map; the action may be async.
+  function addRefreshControl(map, action) {
+    const control = L.control({ position: "topright" });
+    control.onAdd = () => {
+      const box = document.createElement("div");
+      box.className = "leaflet-bar wcc-map-refresh";
+      const button = document.createElement("button");
+      button.type = "button"; button.textContent = "↻"; button.title = "Ververs en ga naar de voorste loper";
+      button.setAttribute("aria-label", button.title);
+      button.onclick = async () => {
+        button.disabled = true;
+        try { await action(); } catch { /* de volgende poging probeert opnieuw */ } finally { button.disabled = false; }
+      };
+      L.DomEvent.disableClickPropagation(box);
+      return box.appendChild(button) && box;
+    };
+    control.addTo(map);
+  }
+  // The front runner is the team member with the newest position.
+  function frontRunner(live) {
+    return (live?.positions || []).filter(item => item.role !== "supporter").sort((a, b) => b.at - a.at)[0] || null;
+  }
   // Strijders apps: show the latest position of everyone except the person using this phone.
   function showOtherPositions(map) {
+    showRelayTracks(map);
     const layer = L.layerGroup().addTo(map);
-    let busy = false, receivedAt = 0;
+    let busy = false, receivedAt = 0, following = true;
+    const goToFront = live => {
+      const front = frontRunner(live);
+      if (front) map.setView([front.latitude, front.longitude], Math.max(map.getZoom(), 15));
+    };
+    map.on("dragstart", () => { following = false; });
     const refresh = async () => {
-      if (busy || !locationEndpoint()) return;
+      if (busy || !locationEndpoint()) return null;
       if (!isToday(receivedAt)) layer.clearLayers();
       busy = true;
+      let live = null;
       try {
-        const live = await readLiveLocation();
+        live = await readLiveLocation();
         const own = (writerName() || "").toLowerCase();
         layer.clearLayers();
         receivedAt = Date.now() / 1000;
@@ -2321,9 +2311,21 @@ globalThis.WccShell = (() => {
           personMarker(position).addTo(layer);
         }
       } catch (error) { /* de kaart blijft werken zonder partnerpositie */ } finally { busy = false; }
+      return live;
     };
-    refresh();
-    setInterval(refresh, 30000);
+    let followedAt = 0;
+    const tick = async () => {
+      const live = await refresh();
+      const front = frontRunner(live);
+      if (following && front && front.at !== followedAt) { followedAt = front.at; goToFront(live); }
+    };
+    addRefreshControl(map, async () => {
+      following = true;
+      const live = await refresh();
+      goToFront(live);
+    });
+    tick();
+    setInterval(tick, 30000);
     return { refresh, layer };
   }
   async function publishLocation({ auto = false } = {}) {
@@ -3058,7 +3060,7 @@ globalThis.WccShell = (() => {
     icon.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"></path></svg>';
     return icon;
   }
-  return { init, home, now, live: () => !simulating(), accessLocked: () => accessLocked, course, courseStart, courseRoute, courseName, audience, participantIdentity, participantSharing, locationEndpoint, readLiveLocation, validateLiveLocation, isToday, publishLocation, drawTimeline, personMarker, runnerColor, supporterMarker, supporterName, supporterSharing, setSupporterStatus, setupSupporter, showOtherPositions, writerName, setCurrentApp, openSection, takeRequestedSection, setSharePosition, addMapLayers, addZoneBoundary, focusRoutePosition, teamSpeed, setTeamSpeed, speedText, journeyText, updateTeamPlan, destination, positionMarker, arrivalText, routeUrl, darkIcon, knrmPosts, knrmIcon, knrmMarker };
+  return { init, home, now, live: () => !simulating(), accessLocked: () => accessLocked, course, courseStart, courseRoute, courseName, audience, participantIdentity, participantSharing, locationEndpoint, readLiveLocation, validateLiveLocation, isToday, publishLocation, drawTimeline, personMarker, runnerColor, supporterMarker, supporterName, supporterSharing, setSupporterStatus, setupSupporter, showOtherPositions, showRelayTracks, addRefreshControl, writerName, setCurrentApp, openSection, takeRequestedSection, setSharePosition, addMapLayers, addZoneBoundary, focusRoutePosition, teamSpeed, setTeamSpeed, speedText, journeyText, updateTeamPlan, destination, positionMarker, arrivalText, routeUrl, darkIcon, knrmPosts, knrmIcon, knrmMarker };
 })();
 </script>
 <link rel="manifest" href="manifest.webmanifest">
@@ -3066,7 +3068,7 @@ globalThis.WccShell = (() => {
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="wcc-audience" content="deelnemer">
 <meta name="wcc-location-url" content="https://peterhofstee.duckdns.org/api/wcc/location">
-<meta name="wcc-version" content="0cd41dfd9e62">
+<meta name="wcc-version" content="07753601f9eb">
 </head>
 <body>
   <div id="startup-screen" role="region" aria-label="West Coast Challenge">
