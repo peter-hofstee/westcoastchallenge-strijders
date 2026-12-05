@@ -1948,6 +1948,7 @@ globalThis.WccShell = (() => {
     url.searchParams.delete("wcc-open"); url.searchParams.delete("wcc-layer"); url.searchParams.delete("wcc-role"); url.searchParams.delete("wcc-course");
     if (url.href !== location.href) history.replaceState(history.state, "", url.href);
     history.scrollRestoration = "manual";
+    initResumeScroll();
     showRole(currentRole());
     if (locationEndpoint()) {
       for (const button of document.querySelectorAll("[data-wcc-share-location]")) {
@@ -2598,11 +2599,32 @@ globalThis.WccShell = (() => {
       else placed.push(box);
     }
   }
-  // Every time the app opens: start at the video at the bottom and glide slowly up to the map.
+  // App-switch gestures on iOS can leave the detail page scrolled down into the video.
+  function initResumeScroll() {
+    let wasHidden = document.visibilityState === "hidden";
+    const restore = () => {
+      if (typeof scrollTo !== "function") return;
+      const reset = () => {
+        if (!accessLocked && !document.body.classList.contains("wcc-home-open")) scrollTo(0, 0);
+      };
+      if (typeof requestAnimationFrame === "function") requestAnimationFrame(reset);
+      else reset();
+    };
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") wasHidden = true;
+      else if (document.visibilityState === "visible" && wasHidden) {
+        wasHidden = false;
+        restore();
+      }
+    });
+    addEventListener("pageshow", event => { if (event.persisted) restore(); });
+  }
+  // On opening, start at the video at the bottom and glide slowly up to the map.
   function openingScroll() {
     // The page resets its scroll position on load, so start only after that.
     if (document.readyState !== "complete" && typeof addEventListener === "function") return new Promise(resolve => addEventListener("load", () => setTimeout(() => resolve(openingScroll()), 100), { once: true }));
     return new Promise(resolve => {
+      if (document.visibilityState === "hidden") { resolve(); return; }
       const slow = typeof requestAnimationFrame !== "function" || typeof scrollTo !== "function" || (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
       const max = () => document.documentElement.scrollHeight - innerHeight;
       if (slow || !(max() > 80) || scrollY > 5) { resolve(); return; }
@@ -2613,9 +2635,14 @@ globalThis.WccShell = (() => {
         if (done) return; done = true;
         clearTimeout(timer); cancelAnimationFrame(frame);
         for (const name of events) removeEventListener(name, finish);
+        removeEventListener("pagehide", finish);
+        document.removeEventListener("visibilitychange", onHidden);
         resolve();
       };
+      const onHidden = () => { if (document.visibilityState === "hidden") finish(); };
       for (const name of events) addEventListener(name, finish, { passive: true });
+      addEventListener("pagehide", finish);
+      document.addEventListener("visibilitychange", onHidden);
       timer = setTimeout(() => {
         const from = scrollY, duration = 4500, begin = performance.now();
         const step = time => {
@@ -2984,7 +3011,7 @@ globalThis.WccShell = (() => {
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="wcc-audience" content="deelnemer">
 <meta name="wcc-location-url" content="https://peterhofstee.duckdns.org/api/wcc/location">
-<meta name="wcc-version" content="1d1b2b31f844">
+<meta name="wcc-version" content="50b6eab80486">
 </head>
 <body>
   <div id="startup-screen" role="region" aria-label="West Coast Challenge">
