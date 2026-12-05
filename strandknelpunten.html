@@ -1899,6 +1899,7 @@ globalThis.WccShell = (() => {
     if (url.href !== location.href) history.replaceState(history.state, "", url.href);
     history.scrollRestoration = "manual";
     initResumeScroll();
+    initVideoScrollRecovery();
     showRole(currentRole());
     if (locationEndpoint()) {
       for (const button of document.querySelectorAll("[data-wcc-share-location]")) {
@@ -2631,16 +2632,53 @@ globalThis.WccShell = (() => {
     });
     addEventListener("pageshow", event => { if (event.persisted) restore(); });
   }
+  let finishScroll = null;
+  function initVideoScrollRecovery() {
+    if (typeof scrollTo !== "function" || typeof requestAnimationFrame !== "function" || !document.body.getBoundingClientRect) return;
+    let pending = null, touching = false;
+    const clear = () => { clearTimeout(pending); pending = null; };
+    const videoOnly = () => document.visibilityState !== "hidden" && !accessLocked &&
+      document.documentElement.classList.contains("wcc-video-background") &&
+      !document.body.classList.contains("wcc-home-open") && !document.querySelector("dialog[open]") &&
+      scrollY > 0 && document.body.getBoundingClientRect().bottom <= innerHeight * .2;
+    const check = () => {
+      clear();
+      if (touching || finishScroll || !videoOnly()) return;
+      pending = setTimeout(() => {
+        pending = null;
+        if (!touching && !finishScroll && videoOnly()) glideToMap();
+      }, 1000);
+    };
+    const touch = () => { touching = true; clear(); finishScroll?.(); };
+    const release = () => { touching = false; check(); };
+    const interrupt = () => { finishScroll?.(); check(); };
+    for (const name of ["scroll", "resize", "pageshow"]) addEventListener(name, check, { passive: true });
+    for (const name of ["touchstart", "mousedown"]) addEventListener(name, touch, { passive: true });
+    for (const name of ["touchend", "touchcancel", "mouseup"]) addEventListener(name, release, { passive: true });
+    for (const name of ["wheel", "keydown"]) addEventListener(name, interrupt, { passive: true });
+    addEventListener("pagehide", () => { clear(); touching = false; finishScroll?.(); });
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") { clear(); touching = false; finishScroll?.(); }
+      else check();
+    });
+    document.addEventListener("wcc-app-open", check);
+    check();
+  }
   // On opening, start at the video at the bottom and glide slowly up to the map.
   function openingScroll() {
     // The page resets its scroll position on load, so start only after that.
     if (document.readyState !== "complete" && typeof addEventListener === "function") return new Promise(resolve => addEventListener("load", () => setTimeout(() => resolve(openingScroll()), 100), { once: true }));
+    if (document.visibilityState === "hidden") return Promise.resolve();
+    const slow = typeof requestAnimationFrame !== "function" || typeof scrollTo !== "function" || (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
+    const max = document.documentElement.scrollHeight - innerHeight;
+    if (slow || !(max > 80) || scrollY > 5) return Promise.resolve();
+    scrollTo(0, max);
+    return glideToMap(200);
+  }
+  function glideToMap(delay = 0) {
+    finishScroll?.();
     return new Promise(resolve => {
-      if (document.visibilityState === "hidden") { resolve(); return; }
-      const slow = typeof requestAnimationFrame !== "function" || typeof scrollTo !== "function" || (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
-      const max = () => document.documentElement.scrollHeight - innerHeight;
-      if (slow || !(max() > 80) || scrollY > 5) { resolve(); return; }
-      scrollTo(0, max());
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) { scrollTo(0, 0); resolve(); return; }
       let frame = 0, timer = 0, done = false;
       const events = ["wheel", "touchstart", "mousedown", "keydown"];
       const finish = () => {
@@ -2649,13 +2687,15 @@ globalThis.WccShell = (() => {
         for (const name of events) removeEventListener(name, finish);
         removeEventListener("pagehide", finish);
         document.removeEventListener("visibilitychange", onHidden);
+        if (finishScroll === finish) finishScroll = null;
         resolve();
       };
+      finishScroll = finish;
       const onHidden = () => { if (document.visibilityState === "hidden") finish(); };
       for (const name of events) addEventListener(name, finish, { passive: true });
       addEventListener("pagehide", finish);
       document.addEventListener("visibilitychange", onHidden);
-      timer = setTimeout(() => {
+      const start = () => {
         const from = scrollY, duration = 4500, begin = performance.now();
         const step = time => {
           const p = Math.min(1, (time - begin) / duration), eased = p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
@@ -2663,7 +2703,9 @@ globalThis.WccShell = (() => {
           if (p < 1 && !done) frame = requestAnimationFrame(step); else finish();
         };
         frame = requestAnimationFrame(step);
-      }, 200);
+      };
+      if (delay > 0) timer = setTimeout(start, delay);
+      else start();
     });
   }
   // First visit: show the explanation briefly, then shrink it into the info button so people know where to find it.
@@ -3023,7 +3065,7 @@ globalThis.WccShell = (() => {
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="wcc-audience" content="deelnemer">
 <meta name="wcc-location-url" content="https://peterhofstee.duckdns.org/api/wcc/location">
-<meta name="wcc-version" content="cc47cf73da36">
+<meta name="wcc-version" content="43ddd19472e8">
 </head>
 <body>
   <div id="startup-screen" role="region" aria-label="West Coast Challenge">
