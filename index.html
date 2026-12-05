@@ -1441,6 +1441,7 @@ html[data-wcc-app="wisselplanner"] #menu-panel .card { border: 0; padding: 0; ma
 .wcc-map-expander button { display: grid; place-items: center; width: 44px; height: 44px; padding: 8px; border: 1px solid var(--cp-border); border-radius: 10px; background: var(--cp-surface); color: var(--cp-text); }
 .wcc-map-expander svg { width: 24px; height: 24px; }
 .wcc-map-refresh { border: 0; background: none; box-shadow: none; }
+button[data-wcc-share-location][hidden] { display: none !important; }
 .wcc-map-refresh button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; font-size: 26px; line-height: 1; border: 1px solid var(--cp-border); border-radius: 10px; background: var(--cp-surface); color: var(--cp-text); }
 .wcc-map-refresh button:disabled { opacity: .5; }
 body.wcc-map-expanded-page { overflow: hidden; }
@@ -1825,10 +1826,10 @@ globalThis.WccShell = (() => {
       localStorage.setItem(accessStorageKey, accessVerifier);
       sessionStorage.removeItem(accessStorageKey);
     }
-    const expiredSession = locationEndpoint() && (!localStorage.getItem(writerKey) || Number(localStorage.getItem(sessionExpiryKey)) <= Date.now());
-    accessLocked = audience() === "deelnemer" && (localStorage.getItem(accessStorageKey) !== accessVerifier || !namePattern.test(writerName() || "") || expiredSession);
-    document.documentElement.classList.toggle("wcc-access-locked", accessLocked);
-    if (!accessLocked) document.documentElement.dataset.wccUnlocked = "true";
+    // Strijders hoeven niet meer in te loggen: posities komen via OwnTracks en de relay, niet via deze pagina.
+    accessLocked = false;
+    document.documentElement.classList.remove("wcc-access-locked");
+    document.documentElement.dataset.wccUnlocked = "true";
     const sharedUrl = new URL(location.href), fragment = new URLSearchParams(sharedUrl.hash.slice(1));
     if (fragment.has("g")) {
       sharedUrl.searchParams.set("g", fragment.get("g"));
@@ -1894,7 +1895,7 @@ globalThis.WccShell = (() => {
     supporterBlock.append(supporterTitle, supporterLabel, supporterLast, supporterChange, supporterLogin);
     const supporterView = audience() === "supporter" && locationEndpoint();
     const homeControls = audience() === "supporter" ? [] : [...document.querySelectorAll("#startup-screen .wcc-home-time")];
-    menu.querySelector(".dialog-header").after(nav, ...homeControls, ...(audience() === "supporter" ? [donate] : []), ...(audience() === "supporter" ? (supporterView ? [supporterBlock] : []) : [identity]), notice);
+    menu.querySelector(".dialog-header").after(nav, ...homeControls, ...(audience() === "supporter" ? [donate] : []), ...(audience() === "supporter" ? (supporterView ? [supporterBlock] : []) : locationEndpoint() ? [] : [identity]), notice);
     renderSupporterIdentity();
     renderIdentity();
     initSpeedHome();
@@ -1971,10 +1972,7 @@ globalThis.WccShell = (() => {
     showRole(currentRole());
     if (locationEndpoint()) {
       for (const button of document.querySelectorAll("[data-wcc-share-location]")) {
-        button.setAttribute("aria-label", "Werk onze positie bij");
-        button.title = "Werk onze positie bij";
-        button.classList.add("wcc-publish-location");
-        button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="10" r="3"/><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 0 1 14 0Z"/></svg>';
+        button.hidden = true;
       }
     }
     if (opened) {
@@ -1992,7 +1990,7 @@ globalThis.WccShell = (() => {
   // Strijders: zolang het scherm open is wordt de positie automatisch doorgegeven (bij openen en daarna elke 5 minuten).
   let lastAuto = 0, autoStarted = false;
   function autoPublish() {
-    if (accessLocked) return;
+    if (accessLocked || audience() === "deelnemer" || !participantSharing()) return;
     if (audience() === "supporter" && !participantSharing()) return;
     if (document.visibilityState !== "visible" || Date.now() - lastAuto < 60000) return;
     if (!locationEndpoint() || !localStorage.getItem(writerKey) || !writerName()) return;
@@ -2196,7 +2194,7 @@ globalThis.WccShell = (() => {
     document.body?.classList?.toggle("wcc-supporter-unasked", false);
     document.body?.classList?.toggle("wcc-supporter-idle", false);
     const participant = participantIdentity();
-    for (const node of document.querySelectorAll(".wcc-supporter-participant")) node.hidden = participant;
+    for (const node of document.querySelectorAll(".wcc-supporter-participant")) node.hidden = true;
     for (const node of document.querySelectorAll(".wcc-supporter-change")) {
       node.hidden = !participant;
       node.textContent = participantSharing() ? "Wijzig strijdersnaam" : "Opnieuw aanmelden als strijder";
@@ -3133,7 +3131,7 @@ globalThis.WccShell = (() => {
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="wcc-audience" content="deelnemer">
 <meta name="wcc-location-url" content="https://peterhofstee.duckdns.org/api/wcc/location">
-<meta name="wcc-version" content="07753601f9eb">
+<meta name="wcc-version" content="0823446e9afb">
 </head>
 <body>
   <div id="startup-screen" role="region" aria-label="West Coast Challenge">
