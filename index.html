@@ -2727,6 +2727,7 @@ globalThis.WccShell = (() => {
       else check();
     });
     document.addEventListener("wcc-app-open", check);
+    document.addEventListener("close", check, true);
     check();
   }
   // On opening, start at the video at the bottom and glide slowly up to the map.
@@ -3130,7 +3131,7 @@ globalThis.WccShell = (() => {
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="wcc-audience" content="deelnemer">
 <meta name="wcc-location-url" content="https://peterhofstee.duckdns.org/api/wcc/location">
-<meta name="wcc-version" content="43ddd19472e8">
+<meta name="wcc-version" content="0cd41dfd9e62">
 </head>
 <body>
   <div id="startup-screen" role="region" aria-label="West Coast Challenge">
