@@ -1376,6 +1376,9 @@ html[data-wcc-app="wisselplanner"] #menu-panel .card { border: 0; padding: 0; ma
 .wcc-map-expander button { display: grid; place-items: center; width: 44px; height: 44px; padding: 8px; border: 1px solid var(--cp-border); border-radius: 10px; background: var(--cp-surface); color: var(--cp-text); }
 .wcc-map-expander svg { width: 24px; height: 24px; }
 .wcc-map-refresh { border: 0; background: none; box-shadow: none; }
+.wcc-map-toolbar { display: flex; justify-content: flex-end; gap: 8px; margin: 8px 0; }
+.wcc-map-action { display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 10px; }
+.wcc-map-action svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .wcc-map-refresh button.wcc-spinning { animation: wcc-refresh-spin .8s linear infinite; opacity: .7; }
 @keyframes wcc-refresh-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .wcc-map-refresh button.wcc-spinning { animation: none; } }
@@ -2335,17 +2338,26 @@ globalThis.WccShell = (() => {
       if (live) lastLive = live;
       goToFront(live);
     });
-    // Toon beide lopers (en mij als die bekend is) in beeld.
-    addRefreshControl(map, () => {
+    // Zelfde knoppen als in de supporterapp: onder de kaart, met dezelfde iconen.
+    const toolbar = document.createElement("div");
+    toolbar.className = "wcc-map-toolbar";
+    const toolbarButton = (title, svg, action) => {
+      const button = document.createElement("button");
+      button.type = "button"; button.className = "wcc-map-action"; button.title = title;
+      button.setAttribute("aria-label", title); button.innerHTML = svg;
+      button.onclick = action;
+      toolbar.append(button);
+    };
+    toolbarButton("Toon lopers en mij", '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><circle cx="12" cy="12" r="2"/></svg>', () => {
       following = false;
       const points = (lastLive?.positions || []).filter(item => item.role !== "supporter").map(item => [item.latitude, item.longitude]);
       if (hereMarker) points.push(hereMarker.getLatLng());
       if (points.length === 1) map.setView(points[0], Math.max(map.getZoom(), 14));
       else if (points.length) map.fitBounds(L.latLngBounds(points), { padding: [40, 40], maxZoom: 15 });
-    }, { glyph: "⛶", title: "Toon lopers en mij", spin: false });
+    });
     // Mijn locatie: alleen op dit toestel, nooit gedeeld.
-    addRefreshControl(map, () => new Promise(resolve => {
-      if (!navigator.geolocation) { report("Locatie wordt niet ondersteund door deze browser."); resolve(); return; }
+    toolbarButton("Mijn locatie", '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>', () => {
+      if (!navigator.geolocation) { report("Locatie wordt niet ondersteund door deze browser."); return; }
       navigator.geolocation.getCurrentPosition(position => {
         const here = [position.coords.latitude, position.coords.longitude];
         if (hereMarker) hereMarker.setLatLng(here);
@@ -2353,9 +2365,9 @@ globalThis.WccShell = (() => {
           .bindTooltip("Jij bent hier", { permanent: true, direction: "bottom" }).addTo(map);
         following = false;
         map.setView(here, Math.max(map.getZoom(), 15));
-        resolve();
-      }, error => { report("Locatie bepalen mislukt: " + error.message); resolve(); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
-    }), { glyph: "◎", title: "Mijn locatie", spin: false });
+      }, error => report("Locatie bepalen mislukt: " + error.message), { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+    });
+    map.getContainer().after?.(toolbar);
     tick();
     setInterval(tick, 30000);
     return { refresh, layer };
@@ -3100,7 +3112,7 @@ globalThis.WccShell = (() => {
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="wcc-audience" content="deelnemer">
 <meta name="wcc-location-url" content="https://peterhofstee.duckdns.org/api/wcc/location">
-<meta name="wcc-version" content="8154de7a651b">
+<meta name="wcc-version" content="89268bee7af6">
 </head>
 <body>
   <div id="startup-screen" role="region" aria-label="West Coast Challenge">
