@@ -1376,6 +1376,9 @@ html[data-wcc-app="wisselplanner"] #menu-panel .card { border: 0; padding: 0; ma
 .wcc-map-expander button { display: grid; place-items: center; width: 44px; height: 44px; padding: 8px; border: 1px solid var(--cp-border); border-radius: 10px; background: var(--cp-surface); color: var(--cp-text); }
 .wcc-map-expander svg { width: 24px; height: 24px; }
 .wcc-map-refresh { border: 0; background: none; box-shadow: none; }
+.wcc-map-refresh button.wcc-spinning { animation: wcc-refresh-spin .8s linear infinite; opacity: .7; }
+@keyframes wcc-refresh-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .wcc-map-refresh button.wcc-spinning { animation: none; } }
 button[data-wcc-share-location][hidden] { display: none !important; }
 .wcc-map-refresh button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; font-size: 26px; line-height: 1; border: 1px solid var(--cp-border); border-radius: 10px; background: var(--cp-surface); color: var(--cp-text); }
 .wcc-map-refresh button:disabled { opacity: .5; }
@@ -1925,6 +1928,8 @@ globalThis.WccShell = (() => {
   // Strijders: zolang het scherm open is wordt de positie automatisch doorgegeven (bij openen en daarna elke 5 minuten).
   let lastAuto = 0, autoStarted = false;
   function autoPublish() {
+    // Posities komen alleen via OwnTracks/de relay; de browser deelt nooit meer.
+    return;
     if (accessLocked || audience() === "deelnemer" || !participantSharing()) return;
     if (audience() === "supporter" && !participantSharing()) return;
     if (document.visibilityState !== "visible" || Date.now() - lastAuto < 60000) return;
@@ -2261,17 +2266,23 @@ globalThis.WccShell = (() => {
   // Peter blauw, Lennart magenta; groen blijft voor supporters.
   function runnerColor(name) { return /^lennart$/i.test(name || "") ? "#c2185b" : "#1565c0"; }
   // Refresh button on the map; the action may be async.
-  function addRefreshControl(map, action) {
+  function addRefreshControl(map, action, { glyph = "↻", title = "Ververs en ga naar de voorste loper", spin = true } = {}) {
     const control = L.control({ position: "topright" });
     control.onAdd = () => {
       const box = document.createElement("div");
       box.className = "leaflet-bar wcc-map-refresh";
       const button = document.createElement("button");
-      button.type = "button"; button.textContent = "↻"; button.title = "Ververs en ga naar de voorste loper";
-      button.setAttribute("aria-label", button.title);
+      button.type = "button"; button.textContent = glyph; button.title = title;
+      button.setAttribute("aria-label", title);
       button.onclick = async () => {
         button.disabled = true;
-        try { await action(); } catch { /* de volgende poging probeert opnieuw */ } finally { button.disabled = false; }
+        if (spin) button.classList?.add("wcc-spinning");
+        const started = Date.now();
+        try { await action(); } catch { /* de volgende poging probeert opnieuw */ }
+        const rest = 800 - (Date.now() - started);
+        if (rest > 0) await new Promise(resolve => setTimeout(resolve, rest));
+        button.classList?.remove("wcc-spinning");
+        button.disabled = false;
       };
       L.DomEvent.disableClickPropagation(box);
       return box.appendChild(button) && box;
@@ -2311,17 +2322,40 @@ globalThis.WccShell = (() => {
       } catch (error) { /* de kaart blijft werken zonder partnerpositie */ } finally { busy = false; }
       return live;
     };
-    let followedAt = 0;
+    let followedAt = 0, lastLive = null, hereMarker = null;
     const tick = async () => {
       const live = await refresh();
+      if (live) lastLive = live;
       const front = frontRunner(live);
       if (following && front && front.at !== followedAt) { followedAt = front.at; goToFront(live); }
     };
     addRefreshControl(map, async () => {
       following = true;
       const live = await refresh();
+      if (live) lastLive = live;
       goToFront(live);
     });
+    // Toon beide lopers (en mij als die bekend is) in beeld.
+    addRefreshControl(map, () => {
+      following = false;
+      const points = (lastLive?.positions || []).filter(item => item.role !== "supporter").map(item => [item.latitude, item.longitude]);
+      if (hereMarker) points.push(hereMarker.getLatLng());
+      if (points.length === 1) map.setView(points[0], Math.max(map.getZoom(), 14));
+      else if (points.length) map.fitBounds(L.latLngBounds(points), { padding: [40, 40], maxZoom: 15 });
+    }, { glyph: "⛶", title: "Toon lopers en mij", spin: false });
+    // Mijn locatie: alleen op dit toestel, nooit gedeeld.
+    addRefreshControl(map, () => new Promise(resolve => {
+      if (!navigator.geolocation) { report("Locatie wordt niet ondersteund door deze browser."); resolve(); return; }
+      navigator.geolocation.getCurrentPosition(position => {
+        const here = [position.coords.latitude, position.coords.longitude];
+        if (hereMarker) hereMarker.setLatLng(here);
+        else hereMarker = L.circleMarker(here, { radius: 8, color: "#fff", weight: 3, fillColor: "#7b1fa2", fillOpacity: 1 })
+          .bindTooltip("Jij bent hier", { permanent: true, direction: "bottom" }).addTo(map);
+        following = false;
+        map.setView(here, Math.max(map.getZoom(), 15));
+        resolve();
+      }, error => { report("Locatie bepalen mislukt: " + error.message); resolve(); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+    }), { glyph: "◎", title: "Mijn locatie", spin: false });
     tick();
     setInterval(tick, 30000);
     return { refresh, layer };
@@ -3066,7 +3100,7 @@ globalThis.WccShell = (() => {
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="wcc-audience" content="deelnemer">
 <meta name="wcc-location-url" content="https://peterhofstee.duckdns.org/api/wcc/location">
-<meta name="wcc-version" content="0823446e9afb">
+<meta name="wcc-version" content="8154de7a651b">
 </head>
 <body>
   <div id="startup-screen" role="region" aria-label="West Coast Challenge">
