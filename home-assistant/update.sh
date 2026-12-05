@@ -46,4 +46,4 @@ fi
 restore_needed=0
 trap - EXIT
 echo "WCC updated and configuration checked. Backup: $backup"
-echo "Restart Home Assistant Core to activate password login and simulation protection."
+echo "Restart Home Assistant Core to activate persistent 14-day login and simulation protection."

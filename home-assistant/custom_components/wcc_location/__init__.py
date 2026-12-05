@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import json
 import logging
+import math
 import re
 import secrets
 import time
@@ -69,7 +70,8 @@ class LocationView(HomeAssistantView):
         if not re.fullmatch(r"WCC [A-Za-z0-9_-]{32,128}", authorization):
             return False
         token = authorization[4:]
-        return hmac.compare_digest(token.encode("ascii"), self.token) or self.sessions.get(token, 0) > time.time()
+        digest = hashlib.sha256(token.encode("ascii")).hexdigest()
+        return hmac.compare_digest(token.encode("ascii"), self.token) or self.sessions.get(digest, 0) > time.time()
 
     def snapshot(self) -> dict | None:
         # Top level stays the newest team position so older apps keep working; supporters only appear in the list.
@@ -145,9 +147,11 @@ class SessionView(HomeAssistantView):
     cors_allowed = True
     max_body_size = 2048
 
-    def __init__(self, locations: LocationView, password_hash: str | None) -> None:
+    def __init__(self, locations: LocationView, password_hash: str | None, store: Store) -> None:
         self.locations = locations
         self.password_hash = password_hash
+        self.store = store
+        self.lock = asyncio.Lock()
         self.attempts: deque[float] = deque()
 
     async def post(self, request: web.Request) -> web.Response:
@@ -175,13 +179,40 @@ class SessionView(HomeAssistantView):
         digest = hashlib.sha256(password.encode("utf-8")).hexdigest()
         if not hmac.compare_digest(digest, self.password_hash):
             return self.json_message("Invalid password.", 401)
-        self.locations.sessions = {key: expiry for key, expiry in self.locations.sessions.items() if expiry > now}
-        if len(self.locations.sessions) >= 100:
-            return self.json_message("Too many active sessions.", 429)
-        token = secrets.token_urlsafe(32)
-        expires = now + SESSION_LIFETIME
-        self.locations.sessions[token] = expires
+        async with self.lock:
+            sessions = {key: expiry for key, expiry in self.locations.sessions.items() if expiry > now}
+            if len(sessions) >= 100:
+                return self.json_message("Too many active sessions.", 429)
+            token = secrets.token_urlsafe(32)
+            expires = now + SESSION_LIFETIME
+            sessions[hashlib.sha256(token.encode("ascii")).hexdigest()] = expires
+            try:
+                await self.store.async_save({"password_hash": self.password_hash, "sessions": sessions})
+            except (HomeAssistantError, OSError):
+                LOGGER.exception("WCC login could not be saved")
+                return self.json_message("Login was not saved.", 503)
+            self.locations.sessions = sessions
         return self.json({"token": token, "expires": expires}, headers={"Cache-Control": "no-store"})
+
+
+def load_sessions(saved: object, password_hash: str | None) -> dict[str, float]:
+    if saved is None:
+        return {}
+    if not isinstance(saved, dict) or not isinstance(saved.get("sessions"), dict):
+        raise ValueError("Invalid stored WCC sessions.")
+    if saved.get("password_hash") != password_hash or password_hash is None:
+        LOGGER.info("Stored WCC logins invalidated because the login configuration changed")
+        return {}
+    now = time.time()
+    sessions = {}
+    for digest, expires in saved["sessions"].items():
+        if (not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest)
+                or isinstance(expires, bool) or not isinstance(expires, (int, float))
+                or not math.isfinite(expires)):
+            raise ValueError("Invalid stored WCC session.")
+        if expires > now:
+            sessions[digest] = expires
+    return sessions
 
 
 def load_positions(saved: object) -> dict[str, Position]:
@@ -197,6 +228,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     store = Store(hass, 1, DOMAIN)
     positions = load_positions(await store.async_load())
     locations = LocationView(store, config[DOMAIN]["write_token"], positions)
+    password_hash = config[DOMAIN].get("login_password_hash")
+    session_store = Store(hass, 1, DOMAIN + "_sessions")
+    locations.sessions = load_sessions(await session_store.async_load(), password_hash)
     hass.http.register_view(locations)
-    hass.http.register_view(SessionView(locations, config[DOMAIN].get("login_password_hash")))
+    hass.http.register_view(SessionView(locations, password_hash, session_store))
     return True
