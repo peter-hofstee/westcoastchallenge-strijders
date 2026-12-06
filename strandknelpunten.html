@@ -1303,8 +1303,8 @@ body.wcc-position-saved .wcc-position-pin, body.wcc-position-saved .wcc-here-mar
 .wcc-endpoint-pin { display: grid; place-items: center; width: 30px; height: 30px; border: 2px solid var(--cp-text); border-radius: 50%; background: var(--cp-accent); color: var(--cp-accent-fg); font: 700 14px "Segoe UI", sans-serif; }
 .map-endpoint-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 6px 12px; font-size: 12px; color: var(--cp-text-muted); }
 html[data-wcc-app="wisselplanner"][data-view="mobile"] main { margin: 12px auto; padding: 0 12px; gap: 12px; }
-html[data-wcc-app="strandadvies"] #map,
-html[data-wcc-app="wisselplanner"][data-view="mobile"] #map { height: max(260px, calc(100vh - 320px)); height: max(260px, calc(100dvh - 320px)); min-height: 260px; max-height: none; }
+html[data-wcc-app="strandadvies"] #map { height: max(260px, calc(100vh - 320px)); height: max(260px, calc(100dvh - 320px)); min-height: 260px; max-height: none; }
+html[data-wcc-app="wisselplanner"][data-view="mobile"] #map { height: max(320px, calc(100vh - 260px)); height: max(320px, calc(100dvh - 260px)); min-height: 320px; max-height: none; }
 html[data-wcc-app="strandadvies"] #map { height: max(300px, calc(100vh - 250px)); height: max(300px, calc(100dvh - 250px)); }
 html[data-wcc-app="wisselplanner"] .participant-panel { border-radius: 0; padding: 12px; gap: 8px; }
 html[data-wcc-app="wisselplanner"] .participant-panel h2 { font: 400 20px/1.2 "Oswald", "Segoe UI", sans-serif; text-transform: uppercase; }
@@ -3112,7 +3112,7 @@ globalThis.WccShell = (() => {
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="wcc-audience" content="deelnemer">
 <meta name="wcc-location-url" content="https://peterhofstee.duckdns.org/api/wcc/location">
-<meta name="wcc-version" content="89268bee7af6">
+<meta name="wcc-version" content="49d28b6b9531">
 </head>
 <body>
   <div id="startup-screen" role="region" aria-label="West Coast Challenge">
