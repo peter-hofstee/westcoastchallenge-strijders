@@ -1,7 +1,7 @@
 {
   "id": "./",
   "name": "West Coast Challenge - Strijders",
-  "short_name": "WCC Strijders",
+  "short_name": "West Coast Challenge - Strijders",
   "scope": "./",
   "start_url": "./index.html",
   "display": "standalone",

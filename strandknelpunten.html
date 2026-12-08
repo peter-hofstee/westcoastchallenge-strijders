@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Voorbereiden - West Coast Challenge</title>
+  <title>West Coast Challenge - Strijders</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj4NCiAgPHJlY3Qgd2lkdGg9IjUxMiIgaGVpZ2h0PSI1MTIiIGZpbGw9IiMxZjFiMTYiLz4NCiAgPGNpcmNsZSBjeD0iMjU2IiBjeT0iMjY4IiByPSIxMDQiIGZpbGw9IiNlODYyMGYiLz4NCiAgPHJlY3QgeT0iMjY4IiB3aWR0aD0iNTEyIiBoZWlnaHQ9IjI0NCIgZmlsbD0iIzFmMWIxNiIvPg0KICA8cGF0aCBkPSJNMCAzMDAgUTY0IDI2OCAxMjggMzAwIFQyNTYgMzAwIFQzODQgMzAwIFQ1MTIgMzAwIFY1MTIgSDBaIiBmaWxsPSIjZjJkOWE2Ii8+DQogIDxwYXRoIGQ9Ik0wIDM3MiBRNjQgMzQwIDEyOCAzNzIgVDI1NiAzNzIgVDM4NCAzNzIgVDUxMiAzNzIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2U4NjIwZiIgc3Ryb2tlLXdpZHRoPSIyMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+DQo8L3N2Zz4NCg==">
   <script>
     (() => {
@@ -1406,6 +1406,7 @@ globalThis.WccShell = (() => {
     supporter: { name: "Supporters", file: "supporter.html", role: "supporter" }
   };
   const roleKey = "wcc-role-v1", layerKey = "wcc-map-layer-v4", speedKey = "wcc-team-speed-v1", aboutKey = "wcc-about-seen-v1", splashKey = "wcc-splash-seen-v1", courseKey = "wcc-course-v1", keptObservationsKey = "wcc-observations-kept";
+  const supporterScrollKey = "wcc-supporter-scroll-intro-v1";
   // Official parcours: the half challenge starts 11:00 at Sea You (Noordpier, Velsen-Noord), projected on route-km 68,97.
   const courses = {
     hele: { id: "hele", name: "Hele challenge", start: "04:30", meters: 0, place: "KNRM Hoek van Holland", speedMin: 8 },
@@ -2649,17 +2650,19 @@ globalThis.WccShell = (() => {
     if (typeof document.querySelectorAll !== "function" || document.hidden) return;
     const labels = [...document.querySelectorAll(".leaflet-tooltip, .supporter-time-label")];
     for (const label of labels) label.style.visibility = "";
-    const rank = label => label.classList.contains("wcc-position-label") ? 0 : label.classList.contains("leaflet-tooltip") ? 1 : 2;
+    const rank = label => label.classList.contains("wcc-position-label") && !label.classList.contains("supporter-prediction-label") ? 0 : label.classList.contains("leaflet-tooltip") ? 1 : 2;
+    const clearance = 8;
     const placed = [];
     for (const label of labels.sort((a, b) => rank(a) - rank(b))) {
       const box = label.getBoundingClientRect();
       if (!box.width || !box.height) continue;
-      if (placed.some(other => box.left < other.right + 2 && box.right > other.left - 2 && box.top < other.bottom + 2 && box.bottom > other.top - 2)) label.style.visibility = "hidden";
+      if (placed.some(other => box.left < other.right + clearance && box.right > other.left - clearance && box.top < other.bottom + clearance && box.bottom > other.top - clearance)) label.style.visibility = "hidden";
       else placed.push(box);
     }
   }
   // App-switch gestures on iOS can leave the detail page scrolled down into the video.
   function initResumeScroll() {
+    if (currentApp === "supporter") return;
     let wasHidden = document.visibilityState === "hidden";
     const restore = () => {
       if (typeof scrollTo !== "function") return;
@@ -2680,6 +2683,7 @@ globalThis.WccShell = (() => {
   }
   let finishScroll = null;
   function initVideoScrollRecovery() {
+    if (currentApp === "supporter") return;
     if (typeof scrollTo !== "function" || typeof requestAnimationFrame !== "function" || !document.body.getBoundingClientRect) return;
     let pending = null, touching = false;
     const clear = () => { clearTimeout(pending); pending = null; };
@@ -2713,9 +2717,11 @@ globalThis.WccShell = (() => {
   }
   // On opening, start at the video at the bottom and glide slowly up to the map.
   function openingScroll() {
+    if (currentApp === "supporter" && read(supporterScrollKey, ["1"])) return Promise.resolve();
     // The page resets its scroll position on load, so start only after that.
     if (document.readyState !== "complete" && typeof addEventListener === "function") return new Promise(resolve => addEventListener("load", () => setTimeout(() => resolve(openingScroll()), 100), { once: true }));
     if (document.visibilityState === "hidden") return Promise.resolve();
+    if (currentApp === "supporter") write(supporterScrollKey, "1");
     const slow = typeof requestAnimationFrame !== "function" || typeof scrollTo !== "function" || (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
     const max = document.documentElement.scrollHeight - innerHeight;
     if (slow || !(max > 80) || scrollY > 5) return Promise.resolve();
@@ -3110,9 +3116,10 @@ globalThis.WccShell = (() => {
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png?v=2">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="West Coast Challenge - Strijders">
 <meta name="wcc-audience" content="deelnemer">
 <meta name="wcc-location-url" content="https://peterhofstee.duckdns.org/api/wcc/location">
-<meta name="wcc-version" content="49d28b6b9531">
+<meta name="wcc-version" content="9893061435e9">
 </head>
 <body>
   <div id="startup-screen" role="region" aria-label="West Coast Challenge">
