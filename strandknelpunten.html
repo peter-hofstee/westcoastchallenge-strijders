@@ -3064,11 +3064,14 @@ globalThis.WccShell = (() => {
     const clock = new Intl.DateTimeFormat("nl-NL", { timeZone: "Europe/Amsterdam", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
     return "Finish ~" + (day.format(instant) === day.format(start) ? "" : day.format(instant) + " ") + clock.format(instant);
   }
-  // The six KNRM locations the clinic names for race day; the official site lists twelve coastal stations, but only these have a role in the race.
-  // Points: OSM station buildings, Sea You for Wijk aan Zee and the crossing at Seaport Marina for IJmuiden.
+  // Race-day locations from the clinic plus three mobile posts; mobile points are indicative because their exact locations can change.
+  // Points: OSM station buildings, route landmarks for mobile posts, Sea You for Wijk aan Zee and the crossing at Seaport Marina for IJmuiden.
   const knrm = [
     { id: "knrm-hoek", name: "KNRM Hoek van Holland", role: "Start · botenhuis", point: [51.97742, 4.12626], note: "Start van de hele challenge om 04:30 bij het botenhuis, Stationsweg 25." },
+    { id: "knrm-mobile-scheveningen", name: "KNRM Scheveningen", role: "Mobiele verzorgingspost · locatie indicatief", mobile: true, point: [52.104, 4.265], note: "Mobiele verzorgingspost. De exacte plek kan wijzigen; kaartpunt en verwachte passage zijn indicatief." },
+    { id: "knrm-mobile-katwijk", name: "KNRM Katwijk", role: "Mobiele verzorgingspost · locatie indicatief", mobile: true, point: [52.204, 4.395], note: "Mobiele verzorgingspost. De exacte plek kan wijzigen; kaartpunt en verwachte passage zijn indicatief." },
     { id: "knrm-noordwijk", name: "KNRM Noordwijk", role: "Verzorgingspost", point: [52.24943, 4.43574], note: "Vaste KNRM-verzorgingspost." },
+    { id: "knrm-mobile-zandvoort", name: "KNRM Zandvoort", role: "Mobiele verzorgingspost · locatie indicatief", mobile: true, point: [52.37125, 4.53306], note: "Mobiele verzorgingspost. De exacte plek kan wijzigen; kaartpunt en verwachte passage zijn indicatief." },
     { id: "knrm-ijmuiden", name: "KNRM IJmuiden", role: "Bootovertocht", point: [52.4625, 4.5635], section: "ijmuiden", note: "De KNRM zet lopers, fietsers en fietsen over bij Seaport Marina. Limiet na de overtocht: 12:30." },
     { id: "knrm-wijk", name: "Wijk aan Zee · Sea You", role: "Verzorgingspost · start halve", point: [52.46899, 4.57221], note: "Vaste verzorgingspost; de halve challenge start hier om 11:00." },
     { id: "knrm-petten", name: "KNRM Petten", role: "Verzorgingspost", point: [52.77172, 4.65991], note: "Verzorgingspost. Officiële uiterste doorkomst 16:30." },
@@ -3095,7 +3098,7 @@ globalThis.WccShell = (() => {
     return L.marker(post.point, {
       icon: L.divIcon({ html: pin, className: "wcc-knrm-marker", iconSize: [48, 28], iconAnchor: [24, 14], popupAnchor: [0, -15] }),
       title: description, zIndexOffset: 500
-    }).bindTooltip(post.name.replace(/^KNRM /, ""), { direction: "left", offset: [-25, 0], className: "wcc-knrm-label" });
+    }).bindTooltip(post.name.replace(/^KNRM /, "") + (post.mobile ? " · mobiel, locatie indicatief" : ""), { direction: "left", offset: [-25, 0], className: "wcc-knrm-label" });
   }
   function addZoneBoundary(layer, point) {
     L.marker(point, {
@@ -3119,7 +3122,7 @@ globalThis.WccShell = (() => {
 <meta name="apple-mobile-web-app-title" content="West Coast Challenge - Strijders">
 <meta name="wcc-audience" content="deelnemer">
 <meta name="wcc-location-url" content="https://peterhofstee.duckdns.org/api/wcc/location">
-<meta name="wcc-version" content="9893061435e9">
+<meta name="wcc-version" content="6024cff071d5">
 </head>
 <body>
   <div id="startup-screen" role="region" aria-label="West Coast Challenge">
