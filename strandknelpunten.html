@@ -1357,8 +1357,6 @@ html[data-wcc-app="wisselplanner"] #menu-panel .card { border: 0; padding: 0; ma
 .wcc-home-speed p { margin: 0; text-align: right; }
 .wcc-speed-too-slow { color: var(--cp-danger, #c62828); font-weight: 700; }
 .wcc-home-time { margin-top: 8px; }
-.wcc-course-toggle { margin-top: 12px; }
-.wcc-course-toggle button { min-height: 36px; font-size: 14px; }
 .wcc-home-time[hidden] { display: none; }
 .wcc-time-track { position: relative; grid-column: 1 / -1; padding-top: 20px; }
 .wcc-time-track input[type="range"] { width: 100%; min-height: 44px; margin: 0; accent-color: var(--cp-accent); }
@@ -1405,13 +1403,9 @@ globalThis.WccShell = (() => {
     wisselplanner: { name: "Onderweg", file: "index.html", role: "deelnemer" },
     supporter: { name: "Supporters", file: "supporter.html", role: "supporter" }
   };
-  const roleKey = "wcc-role-v1", layerKey = "wcc-map-layer-v4", speedKey = "wcc-team-speed-v1", aboutKey = "wcc-about-seen-v1", splashKey = "wcc-splash-seen-v1", courseKey = "wcc-course-v1", keptObservationsKey = "wcc-observations-kept";
+  const roleKey = "wcc-role-v1", layerKey = "wcc-map-layer-v4", speedKey = "wcc-team-speed-v1", aboutKey = "wcc-about-seen-v1", splashKey = "wcc-splash-seen-v1", keptObservationsKey = "wcc-observations-kept";
   const supporterScrollKey = "wcc-supporter-scroll-intro-v1";
-  // Official parcours: the half challenge starts 11:00 at Sea You (Noordpier, Velsen-Noord), projected on route-km 68,97.
-  const courses = {
-    hele: { id: "hele", name: "Hele challenge", start: "04:30", meters: 0, place: "KNRM Hoek van Holland", speedMin: 8 },
-    halve: { id: "halve", name: "Halve challenge", start: "11:00", meters: 68970, place: "Sea You, Wijk aan Zee", speedMin: 6 }
-  };
+  const fullCourse = Object.freeze({ id: "hele", name: "Hele challenge", start: "04:30", place: "KNRM Hoek van Holland" });
   let currentApp, menu, timer, expandedMap, requestedSection = null, aboutTimer, aboutAnimation = null;
   let teamPlan, sharePosition;
   const accessVerifier = "e33895b99e0c163aaf75521bdfac8bb52c13fc156d215a3fe5cae8484be7853a";
@@ -1501,8 +1495,7 @@ globalThis.WccShell = (() => {
   const simLast = 20 * 60;
   let simMinutes = null;
   function course() {
-    const param = new URL(location.href).searchParams.get("wcc-course");
-    return courses[courses[param] ? param : read(courseKey, Object.keys(courses)) || "hele"];
+    return fullCourse;
   }
   function startTime() {
     return new Date("2026-12-12T" + course().start + ":00+01:00").getTime();
@@ -1510,52 +1503,6 @@ globalThis.WccShell = (() => {
   function simFirst() {
     const [hours, minutes] = course().start.split(":").map(Number);
     return hours * 60 + minutes;
-  }
-  // Keeps a custom start time, but swaps the other course's official start for this course's.
-  function courseStart(value) {
-    return Object.values(courses).some(item => item.start === value) ? course().start : value;
-  }
-  // Data names such as "Strandtrap km 124,7" use full-route km; show them as km of the chosen course.
-  function courseName(name) {
-    const offset = course().meters / 1000;
-    return !offset ? name : String(name).replace(/\bkm (\d+(?:,\d+)?)/, (match, km) => {
-      const value = Number(km.replace(",", ".")) - offset;
-      return value < 0 ? match : "km " + value.toLocaleString("nl-NL", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-    });
-  }
-  // The half challenge uses the same GPX from Sea You onwards, so every app can keep counting from km 0.
-  function courseRoute(route) {
-    const offset = course().meters;
-    if (!offset || route.total <= offset) return route;
-    const planner = globalThis.RoutePlanner;
-    const after = route.cumulative.flatMap((meters, index) => meters > offset ? [index] : []);
-    return {
-      name: route.name + " · halve vanaf Sea You",
-      points: [planner.pointAt(route, offset), ...after.map(index => route.points[index])],
-      waypoints: (route.waypoints || []).filter(waypoint => planner.project(route, waypoint.point).meters >= offset),
-      cumulative: [0, ...after.map(index => route.cumulative[index] - offset)],
-      total: route.total - offset, offset, full: route
-    };
-  }
-  function selectCourse(id) {
-    if (!courses[id]) { report("Onbekende afstand."); return; }
-    if (id === course().id) return;
-    write(courseKey, id);
-    const url = new URL(location.href);
-    url.searchParams.delete("wcc-open");
-    url.searchParams.delete("wcc-time");
-    if (simMinutes !== null && simMinutes >= simFirst()) url.searchParams.set("wcc-time", trailClock(simMinutes));
-    location.assign(url.href);
-  }
-  function renderCourse() {
-    const current = course();
-    for (const button of document.querySelectorAll("[data-wcc-course]")) {
-      button.setAttribute("aria-pressed", String(button.dataset.wccCourse === current.id));
-    }
-    const date = document.querySelector(".startup-date");
-    if (date) date.textContent = "12 december 2026 · " + current.start + (current.meters ? " · " + current.place : "");
-    const time = document.getElementById("wcc-home-time");
-    if (time) time.setAttribute("aria-label", "Simuleer tijdstip op wedstrijddag (" + current.start + " tot 20:00)");
   }
 
   function updateCountdown() {
@@ -1682,7 +1629,6 @@ globalThis.WccShell = (() => {
     } else {
       const url = new URL(destination(id, read(layerKey, ["kaart", "luchtfoto"]) || "kaart", location.href, role));
       url.searchParams.set("wcc-speed", String(teamSpeed(10)));
-      url.searchParams.set("wcc-course", course().id);
       if (simMinutes !== null) url.searchParams.set("wcc-time", trailClock(simMinutes));
       if (section) url.searchParams.set("wcc-section", section);
       location.assign(url.href);
@@ -1775,16 +1721,8 @@ globalThis.WccShell = (() => {
     const sharedUrl = new URL(location.href), fragment = new URLSearchParams(sharedUrl.hash.slice(1));
     if (fragment.has("g")) {
       sharedUrl.searchParams.set("g", fragment.get("g"));
-      sharedUrl.searchParams.delete("wcc-course");
-      if (fragment.has("wcc-course")) sharedUrl.searchParams.set("wcc-course", fragment.get("wcc-course"));
       sharedUrl.hash = "";
       history.replaceState(history.state, "", sharedUrl.href);
-    }
-    const incoming = new URL(location.href).searchParams;
-    const courseParam = incoming.get("wcc-course") ?? (incoming.has("g") ? "hele" : null);
-    if (courseParam !== null) {
-      if (courses[courseParam]) write(courseKey, courseParam);
-      else report("Onbekende afstand; kies Hele of Halve.");
     }
     initVideos();
     updateCountdown();
@@ -1868,11 +1806,7 @@ globalThis.WccShell = (() => {
     for (const button of document.querySelectorAll("[data-wcc-choice]")) {
       button.onclick = () => choose(button.dataset.wccChoice);
     }
-    for (const button of document.querySelectorAll("[data-wcc-course]")) {
-      button.onclick = () => selectCourse(button.dataset.wccCourse);
-    }
     for (const button of document.querySelectorAll("[data-wcc-share-location]")) button.onclick = shareLocation;
-    renderCourse();
     const url = new URL(location.href), opened = Boolean(audience()) || url.searchParams.has("g") || url.searchParams.get("wcc-open") === "1";
     const showSplash = audience() === "supporter" && !url.searchParams.has("g") && url.searchParams.get("wcc-open") !== "1" && !read(splashKey, ["1"]);
     const layer = url.searchParams.get("wcc-layer");
@@ -2195,7 +2129,7 @@ globalThis.WccShell = (() => {
       if (!isToday(at) || at * 1000 > Date.now() + 120000) continue;
       result.push({
         id: "relay-" + key + "-" + at, name, latitude: last[1], longitude: last[2], accuracy: Math.min(Math.max(last[3] || 0, 0), 10000),
-        at, course: course().id, speed: validSpeed(fallbackSpeed) ? fallbackSpeed : teamSpeed(6)
+        at, course: course().id, speed: validSpeed(fallbackSpeed) ? fallbackSpeed : teamSpeed(10)
       });
     }
     return result;
@@ -2231,7 +2165,7 @@ globalThis.WccShell = (() => {
     const newest = data === null ? null : validateLiveLocation(data);
     // Older servers return one position; newer ones add everybody's latest position.
     const stored = data === null ? [] : (Array.isArray(data.positions) ? data.positions.map(validateLiveLocation) : [newest]).filter(item => isToday(item.at) && item.role !== "supporter");
-    const speed = newest?.speed ?? teamSpeed(6);
+    const speed = newest?.speed ?? teamSpeed(10);
     const all = [...stored];
     for (const item of relay) {
       const index = all.findIndex(entry => entry.role !== "supporter" && (entry.name || "Peter").toLowerCase() === item.name.toLowerCase());
@@ -2250,6 +2184,7 @@ globalThis.WccShell = (() => {
       !Number.isFinite(data.longitude) || Math.abs(data.longitude) > 180 ||
       !Number.isFinite(data.accuracy) || data.accuracy < 0 || data.accuracy > 10000 ||
       !Number.isInteger(data.at) || data.at <= 0 || data.at * 1000 > Date.now() + 120000 ||
+      // Older relays may still send "halve"; every app now projects their coordinates onto the full route.
       !["hele", "halve"].includes(data.course) || !validSpeed(data.speed) ||
       data.role !== undefined && data.role !== "supporter" ||
       data.simulated_at !== undefined && (!Number.isInteger(data.simulated_at) || data.simulated_at <= 0 || data.role === "supporter") ||
@@ -2578,18 +2513,15 @@ globalThis.WccShell = (() => {
     map.setView(center, zoom, { animate: false });
   }
   // Official time limits (wedstrijdgids); route-km of the end of the KNRM crossing and the start of Petten on the embedded route.
-  // The half challenge starts after the crossing, so only Petten and the finish apply there.
   const speedMax = 15;
   const cutoffs = [
-    { name: "IJmuiden", km: 69.6, at: new Date("2026-12-12T12:30:00+01:00"), courses: ["hele"] },
+    { name: "IJmuiden", km: 69.6, at: new Date("2026-12-12T12:30:00+01:00") },
     { name: "Petten", km: 103.2, at: new Date("2026-12-12T16:30:00+01:00") },
     { name: "finish", km: null, at: new Date("2026-12-12T20:00:00+01:00") }
   ];
   function missedCutoff(speed, start, total) {
-    const current = course();
     for (const cutoff of cutoffs) {
-      if (cutoff.courses && !cutoff.courses.includes(current.id)) continue;
-      const km = cutoff.km === null ? total / 1000 : cutoff.km - current.meters / 1000, hours = (cutoff.at - start) / 3600000;
+      const km = cutoff.km === null ? total / 1000 : cutoff.km, hours = (cutoff.at - start) / 3600000;
       if (hours > 0 && km / hours > speed) return { ...cutoff, needed: Math.ceil(km / hours * 10) / 10 };
     }
     return null;
@@ -2625,7 +2557,7 @@ globalThis.WccShell = (() => {
     }
   }
   function addSpeedControl(input, output, finish) {
-    input.min = String(course().speedMin); input.max = String(speedMax); input.step = "0.1";
+    input.min = "8"; input.max = String(speedMax); input.step = "0.1";
     input.value = String(teamSpeed(10));
     input.addEventListener("input", () => {
       const speed = Number(input.value);
@@ -2824,12 +2756,11 @@ globalThis.WccShell = (() => {
   function sunMinutes(data, start, speed) {
     const planner = globalThis.RoutePlanner;
     if (!planner?.solarTimes) return null;
-    const offset = course().meters;
     const at = (point, key) => amsterdamMinutes(planner.solarTimes(point.slice(0, 2), "2026-12-12")[key]);
     const result = {};
     for (const key of ["sunrise", "sunset"]) {
-      const minutes = at(stopAt(data, offset), key);
-      const meters = Math.min(data.total, offset + Math.max(0, minutesAfterStart(minutes, start) / 60 * speed * 1000));
+      const minutes = at(stopAt(data, 0), key);
+      const meters = Math.min(data.total, Math.max(0, minutesAfterStart(minutes, start) / 60 * speed * 1000));
       result[key] = at(stopAt(data, meters), key);
     }
     return result;
@@ -2837,19 +2768,17 @@ globalThis.WccShell = (() => {
   function renderSimPlace(value, speed = teamSpeed(10)) {
     const place = document.getElementById("wcc-home-time-place"), data = routeStops();
     if (!place || !data) return;
-    const offset = course().meters;
-    const start = teamPlan?.start ?? new Date(startTime()), total = teamPlan?.total ?? data.total - offset;
+    const start = teamPlan?.start ?? new Date(startTime()), total = teamPlan?.total ?? data.total;
     const elapsed = minutesAfterStart(value, start), meters = elapsed / 60 * speed * 1000;
     const kmText = meters => (meters / 1000).toLocaleString("nl-NL", { maximumFractionDigits: 1 });
-    place.textContent = elapsed < 0 ? "Voor de start · " + stopAt(data, offset)[2]
+    place.textContent = elapsed < 0 ? "Voor de start · " + stopAt(data, 0)[2]
       : meters >= total ? "Finish · " + stopAt(data, data.total)[2]
-      : "km " + kmText(meters) + " · " + stopAt(data, offset + meters / total * (data.total - offset))[2];
+      : "km " + kmText(meters) + " · " + stopAt(data, meters)[2];
     const sun = sunMinutes(data, start, speed);
     for (const [key, id, label] of [["sunrise", "wcc-home-sunrise", "Zonsopgang"], ["sunset", "wcc-home-sunset", "Zonsondergang"]]) {
       const icon = document.getElementById(id);
       if (!icon) continue;
       const fraction = sun ? (sun[key] - simFirst()) / (simLast - simFirst()) : -1;
-      // Sunrise lies before the 11:00 half-challenge start, so it has no place on that bar.
       icon.hidden = !sun || fraction < 0;
       if (icon.hidden) continue;
       icon.style.setProperty("--wcc-sun-at", String(Math.min(1, fraction)));
@@ -2862,9 +2791,9 @@ globalThis.WccShell = (() => {
     const current = course();
     for (const icon of document.querySelectorAll("[data-wcc-cutoff]")) {
       const cutoff = cutoffs[Number(icon.dataset.wccCutoff)];
-      icon.hidden = !cutoff || Boolean(cutoff.courses && !cutoff.courses.includes(current.id));
+      icon.hidden = !cutoff;
       if (icon.hidden) continue;
-      const limit = amsterdamMinutes(cutoff.at), km = cutoff.km === null ? total / 1000 : cutoff.km - current.meters / 1000;
+      const limit = amsterdamMinutes(cutoff.at), km = cutoff.km === null ? total / 1000 : cutoff.km;
       const arrival = amsterdamMinutes(start) + km / speed * 60, missed = arrival > limit;
       icon.style.setProperty("--wcc-cutoff-at", String((limit - simFirst()) / (simLast - simFirst())));
       icon.classList.toggle("wcc-cutoff-missed", missed);
@@ -2931,7 +2860,7 @@ globalThis.WccShell = (() => {
     nav.after(label);
   }
   function observationsKey() {
-    return "wcc-route-observations-v1" + (course().id === "halve" ? "-halve" : "");
+    return "wcc-route-observations-v1";
   }
   function storedObservations() {
     try {
@@ -3073,13 +3002,13 @@ globalThis.WccShell = (() => {
     { id: "knrm-noordwijk", name: "KNRM Noordwijk", role: "Verzorgingspost", point: [52.24943, 4.43574], note: "Vaste KNRM-verzorgingspost." },
     { id: "knrm-mobile-zandvoort", name: "KNRM Zandvoort", role: "Mobiele verzorgingspost · locatie indicatief", mobile: true, point: [52.37125, 4.53306], note: "Mobiele verzorgingspost. De exacte plek kan wijzigen; kaartpunt en verwachte passage zijn indicatief." },
     { id: "knrm-ijmuiden", name: "KNRM IJmuiden", role: "Bootovertocht", point: [52.4625, 4.5635], section: "ijmuiden", note: "De KNRM zet lopers, fietsers en fietsen over bij Seaport Marina. Limiet na de overtocht: 12:30." },
-    { id: "knrm-wijk", name: "Wijk aan Zee · Sea You", role: "Verzorgingspost · start halve", point: [52.46899, 4.57221], note: "Vaste verzorgingspost; de halve challenge start hier om 11:00." },
+    { id: "knrm-wijk", name: "Wijk aan Zee · Sea You", role: "Verzorgingspost", point: [52.46899, 4.57221], note: "Vaste verzorgingspost." },
     { id: "knrm-petten", name: "KNRM Petten", role: "Verzorgingspost", point: [52.77172, 4.65991], note: "Verzorgingspost. Officiële uiterste doorkomst 16:30." },
     { id: "knrm-helder", name: "KNRM Den Helder", role: "Finish · botenhuis", point: [52.96312, 4.78025], section: "finish", note: "Finish bij het botenhuis achter de Texelboot; uiterlijk 20:00." }
   ];
   function knrmPosts(route) {
-    const planner = globalThis.RoutePlanner, full = route.full || route, offset = route.offset || 0;
-    return knrm.map(post => ({ ...post, meters: planner.project(full, post.point).meters - offset }))
+    const planner = globalThis.RoutePlanner;
+    return knrm.map(post => ({ ...post, meters: planner.project(route, post.point).meters }))
       .filter(post => post.meters >= -100 && post.meters <= route.total + 100)
       .map(post => ({ ...post, meters: Math.min(route.total, Math.max(0, post.meters)) }))
       .sort((a, b) => a.meters - b.meters);
@@ -3113,7 +3042,7 @@ globalThis.WccShell = (() => {
     icon.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"></path></svg>';
     return icon;
   }
-  return { init, home, now, live: () => !simulating(), accessLocked: () => accessLocked, course, courseStart, courseRoute, courseName, audience, participantIdentity, participantSharing, locationEndpoint, readLiveLocation, validateLiveLocation, isToday, publishLocation, drawTimeline, personMarker, runnerColor, supporterMarker, supporterName, supporterSharing, setSupporterStatus, setupSupporter, showOtherPositions, showRelayTracks, addRefreshControl, writerName, setCurrentApp, openSection, takeRequestedSection, setSharePosition, addMapLayers, addZoneBoundary, focusRoutePosition, teamSpeed, setTeamSpeed, speedText, journeyText, updateTeamPlan, destination, positionMarker, arrivalText, routeUrl, darkIcon, knrmPosts, knrmIcon, knrmMarker };
+  return { init, home, now, live: () => !simulating(), accessLocked: () => accessLocked, course, audience, participantIdentity, participantSharing, locationEndpoint, readLiveLocation, validateLiveLocation, isToday, publishLocation, drawTimeline, personMarker, runnerColor, supporterMarker, supporterName, supporterSharing, setSupporterStatus, setupSupporter, showOtherPositions, showRelayTracks, addRefreshControl, writerName, setCurrentApp, openSection, takeRequestedSection, setSharePosition, addMapLayers, addZoneBoundary, focusRoutePosition, teamSpeed, setTeamSpeed, speedText, journeyText, updateTeamPlan, destination, positionMarker, arrivalText, routeUrl, darkIcon, knrmPosts, knrmIcon, knrmMarker };
 })();
 </script>
 <link rel="manifest" href="manifest.webmanifest">
@@ -3122,7 +3051,7 @@ globalThis.WccShell = (() => {
 <meta name="apple-mobile-web-app-title" content="West Coast Challenge - Strijders">
 <meta name="wcc-audience" content="deelnemer">
 <meta name="wcc-location-url" content="https://peterhofstee.duckdns.org/api/wcc/location">
-<meta name="wcc-version" content="6024cff071d5">
+<meta name="wcc-version" content="d154077bcdcc">
 </head>
 <body>
   <div id="startup-screen" role="region" aria-label="West Coast Challenge">
@@ -3876,9 +3805,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
   <script id="beach-app">
     "use strict";
     const $ = id => document.getElementById(id), core = RoutePlanner, beach = BeachPlanner;
-    const route = WccShell.courseRoute(core.prepare(JSON.parse($("embedded-route").textContent)));
+    const route = core.prepare(JSON.parse($("embedded-route").textContent));
     const accesses = [...JSON.parse($("embedded-accesses").textContent),...JSON.parse($("embedded-walking-accesses").textContent),...JSON.parse($("embedded-coastal-accesses").textContent)]
-      .map(access => ({ ...access, name: WccShell.courseName(access.name), projection: core.project(route,access.point) }));
+      .map(access => ({ ...access, projection: core.project(route,access.point) }));
     const descriptions = beach.sections(route);
     // KNRM posts are extra pager cards in route order; IJmuiden and Den Helder already have a knelpunt card and only get the KNRM icon.
     const posts = WccShell.knrmPosts(route);
@@ -4394,7 +4323,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         for (const id of ["date","time","speed","margin","bike-speed"]) $(id).value = data.settings[id];
       }
     } catch(error) { status("Bewaarde planning niet geladen: " + error.message + " De uitgangsplanning wordt getoond; oude gegevens zijn niet gewist.",true); }
-    $("time").value = WccShell.courseStart($("time").value);
     $("speed").value = String(WccShell.teamSpeed(Number($("speed").value)));
     try {
       map = L.map("map"); layers = L.layerGroup().addTo(map);
